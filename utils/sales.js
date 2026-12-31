@@ -45,6 +45,14 @@ export async function recordSaleWithStock(sale) {
     }
   }
 
+  const costedSale = {
+    ...sale,
+    items: (sale.items || []).map(line => {
+      const product = products.find(item => item.id === line.productId);
+      const unitCost = Number(product?.buyingPrice || 0);
+      return { ...line, unitCost, costTotal: Number((Number(line.quantity) * unitCost).toFixed(2)) };
+    })
+  };
   const movementRows = [];
   const updatedProducts = products.map(product => {
     const qty = required.get(product.id) || 0;
@@ -65,7 +73,7 @@ export async function recordSaleWithStock(sale) {
     });
     return { ...product, quantity: after, updatedAt: sale.createdAt };
   });
-  const updatedSales = [sale, ...sales];
+  const updatedSales = [costedSale, ...sales];
   const updatedMovements = [...movementRows, ...movements];
 
   // AsyncStorage has no multi-key transaction; restore prior values if a later write fails.
