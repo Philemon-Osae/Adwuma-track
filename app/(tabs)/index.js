@@ -1,8 +1,15 @@
+import { useCallback, useState } from 'react';
 import { ScrollView, View, Text, StyleSheet, Pressable } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { getLocalSales } from '../../utils/sales';
 
 const GREEN = '#00A651';
 const DARK = '#0A4D2E';
+
+function money(value) {
+  return Number(value || 0).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
 
 function Metric({ label, value, note, icon }) {
   return (
@@ -27,6 +34,15 @@ function Action({ label, icon, onPress }) {
 }
 
 export default function HomeScreen() {
+  const router = useRouter();
+  const [sales, setSales] = useState([]);
+  useFocusEffect(useCallback(() => {
+    getLocalSales().then(setSales);
+  }, []));
+  const today = new Date().toDateString();
+  const todaysSales = sales.filter(sale => new Date(sale.createdAt).toDateString() === today);
+  const todayTotal = todaysSales.reduce((sum, sale) => sum + Number(sale.amount || 0), 0);
+
   return (
     <ScrollView style={styles.page} contentContainerStyle={styles.content}>
       <View style={styles.header}>
@@ -52,25 +68,25 @@ export default function HomeScreen() {
         <Text style={styles.period}>Today</Text>
       </View>
       <View style={styles.metrics}>
-        <Metric label="Sales" value="GH₵ 0.00" note="0 transactions" icon="trending-up-outline" />
+        <Metric label="Sales" value={`GH₵ ${money(todayTotal)}`} note={`${todaysSales.length} transactions`} icon="trending-up-outline" />
         <Metric label="Expenses" value="GH₵ 0.00" note="Today's spending" icon="wallet-outline" />
-        <Metric label="Outstanding debts" value="GH₵ 0.00" note="Customers owing" icon="people-outline" />
+        <Metric label="Outstanding debts" value={`GH₵ ${money(sales.filter(s => s.paymentMethod === 'Credit').reduce((sum, s) => sum + Number(s.amount || 0), 0))}`} note="Recorded credit sales" icon="people-outline" />
         <Metric label="Stock items" value="0" note="Products recorded" icon="cube-outline" />
       </View>
 
       <Text style={styles.sectionTitle}>Quick actions</Text>
       <View style={styles.actions}>
-        <Action label="Record a sale" icon="add-circle-outline" />
-        <Action label="Add product" icon="cube-outline" />
-        <Action label="Add expense" icon="wallet-outline" />
-        <Action label="Record debt" icon="person-add-outline" />
+        <Action label="Record a sale" icon="add-circle-outline" onPress={() => router.push('/(tabs)/transactions')} />
+        <Action label="Add product" icon="cube-outline" onPress={() => router.push('/(tabs)/profile')} />
+        <Action label="Add expense" icon="wallet-outline" onPress={() => router.push('/(tabs)/profile')} />
+        <Action label="Record debt" icon="person-add-outline" onPress={() => router.push('/(tabs)/debtors')} />
       </View>
 
       <View style={styles.emptyCard}>
         <View style={styles.emptyIcon}><Ionicons name="bar-chart-outline" size={26} color={GREEN} /></View>
-        <Text style={styles.emptyTitle}>Your business journey starts here</Text>
-        <Text style={styles.emptyText}>Record your first sale or add your products. Adwuma Track will help you understand your sales, stock, debts and real business position.</Text>
-        <Text style={styles.offlineNote}><Ionicons name="cloud-offline-outline" size={14} color={DARK} />  Designed for offline use</Text>
+        <Text style={styles.emptyTitle}>Build a clearer picture of your business</Text>
+        <Text style={styles.emptyText}>Record sales consistently. Adwuma Track will help you understand your sales, stock, debts and real business position.</Text>
+        <Text style={styles.offlineNote}><Ionicons name="cloud-offline-outline" size={14} color={DARK} />  Sales are stored on this device for now</Text>
       </View>
       <Text style={styles.footer}>Adwuma Track · Your Business. Your Money. Your Growth.</Text>
     </ScrollView>
