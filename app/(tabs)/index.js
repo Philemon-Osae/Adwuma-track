@@ -3,6 +3,7 @@ import { ScrollView, View, Text, StyleSheet, Pressable } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { getLocalSales } from '../../utils/sales';
+import { getLocalProducts } from '../../utils/inventory';
 
 const GREEN = '#00A651';
 const DARK = '#0A4D2E';
@@ -36,8 +37,10 @@ function Action({ label, icon, onPress }) {
 export default function HomeScreen() {
   const router = useRouter();
   const [sales, setSales] = useState([]);
+  const [products, setProducts] = useState([]);
   useFocusEffect(useCallback(() => {
     getLocalSales().then(setSales);
+    getLocalProducts().then(setProducts);
   }, []));
   const today = new Date().toDateString();
   const todaysSales = sales.filter(sale => new Date(sale.createdAt).toDateString() === today);
@@ -71,13 +74,13 @@ export default function HomeScreen() {
         <Metric label="Sales" value={`GH₵ ${money(todayTotal)}`} note={`${todaysSales.length} transactions`} icon="trending-up-outline" />
         <Metric label="Expenses" value="GH₵ 0.00" note="Today's spending" icon="wallet-outline" />
         <Metric label="Outstanding debts" value={`GH₵ ${money(sales.filter(s => s.paymentMethod === 'Credit').reduce((sum, s) => sum + Number(s.amount || 0), 0))}`} note="Recorded credit sales" icon="people-outline" />
-        <Metric label="Stock items" value="0" note="Products recorded" icon="cube-outline" />
+        <Metric label="Stock items" value={String(products.length)} note="Products recorded" icon="cube-outline" />
       </View>
 
       <Text style={styles.sectionTitle}>Quick actions</Text>
       <View style={styles.actions}>
         <Action label="Record a sale" icon="add-circle-outline" onPress={() => router.push('/(tabs)/transactions')} />
-        <Action label="Add product" icon="cube-outline" onPress={() => router.push('/(tabs)/profile')} />
+        <Action label="Add product" icon="cube-outline" onPress={() => router.push('/(tabs)/inventory')} />
         <Action label="Add expense" icon="wallet-outline" onPress={() => router.push('/(tabs)/profile')} />
         <Action label="Record debt" icon="person-add-outline" onPress={() => router.push('/(tabs)/debtors')} />
       </View>
