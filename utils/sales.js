@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const SALES_KEY = '@adwuma_track_sales_v1';
 const INVENTORY_KEY = '@adwuma_track_inventory_v1';
+const MOVEMENTS_KEY = '@adwuma_track_stock_movements_v1';
 
 export async function getLocalSales() {
   try {
@@ -19,14 +20,15 @@ export async function saveLocalSale(sale) {
   return updated;
 }
 
-// Validates every line against the latest local stock before saving either record.
 export async function recordSaleWithStock(sale) {
-  const [salesRaw, inventoryRaw] = await Promise.all([
+  const [salesRaw, inventoryRaw, movementsRaw] = await Promise.all([
     AsyncStorage.getItem(SALES_KEY),
-    AsyncStorage.getItem(INVENTORY_KEY)
+    AsyncStorage.getItem(INVENTORY_KEY),
+    AsyncStorage.getItem(MOVEMENTS_KEY)
   ]);
   const sales = salesRaw ? JSON.parse(salesRaw) : [];
   const products = inventoryRaw ? JSON.parse(inventoryRaw) : [];
+  const movements = movementsRaw ? JSON.parse(movementsRaw) : [];
   const required = new Map();
 
   for (const line of sale.items || []) {
@@ -43,25 +45,42 @@ export async function recordSaleWithStock(sale) {
     }
   }
 
+  const movementRows = [];
   const updatedProducts = products.map(product => {
     const qty = required.get(product.id) || 0;
-    return qty ? {
-      ...product,
-      quantity: Number((Number(product.quantity || 0) - qty).toFixed(3)),
-      updatedAt: new Date().toISOString()
-    } : product;
+    if (!qty) return product;
+    const before = Number(product.quantity || 0);
+    const after = Number((before - qty).toFixed(3));
+    movementRows.push({
+      id: `sale-${sale.id}-${product.id}`,
+      productId: product.id,
+      productName: product.name,
+      type: 'sale',
+      quantityDelta: -qty,
+      quantityBefore: before,
+      quantityAfter: after,
+      note: `Sale · ${sale.paymentMethod}`,
+      sourceId: sale.id,
+      createdAt: sale.createdAt
+    });
+    return { ...product, quantity: after, updatedAt: sale.createdAt };
   });
   const updatedSales = [sale, ...sales];
+  const updatedMovements = [...movementRows, ...movements];
 
-  // AsyncStorage has no multi-key transaction. Restore the inventory snapshot if saving sales fails.
+  // AsyncStorage has no multi-key transaction; restore prior values if a later write fails.
   await AsyncStorage.setItem(INVENTORY_KEY, JSON.stringify(updatedProducts));
   try {
     await AsyncStorage.setItem(SALES_KEY, JSON.stringify(updatedSales));
+    await AsyncStorage.setItem(MOVEMENTS_KEY, JSON.stringify(updatedMovements));
   } catch (error) {
     if (inventoryRaw == null) await AsyncStorage.removeItem(INVENTORY_KEY);
     else await AsyncStorage.setItem(INVENTORY_KEY, inventoryRaw);
+    if (salesRaw == null) await AsyncStorage.removeItem(SALES_KEY);
+    else await AsyncStorage.setItem(SALES_KEY, salesRaw);
+    if (movementsRaw == null) await AsyncStorage.removeItem(MOVEMENTS_KEY);
+    else await AsyncStorage.setItem(MOVEMENTS_KEY, movementsRaw);
     throw error;
   }
-
-  return { sales: updatedSales, products: updatedProducts };
+  return { sales: updatedSales, products: updatedProducts, movements: updatedMovements };
 }
