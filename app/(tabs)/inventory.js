@@ -69,8 +69,13 @@ export default function InventoryScreen() {
 
   const changeStock = async (product, difference) => {
     if (difference < 0 && Number(product.quantity) <= 0) return;
-    const updated = await adjustLocalStock(product.id, difference);
-    setProducts(updated);
+    try {
+      const updated = await adjustLocalStock(product.id, difference, difference > 0 ? 'Manual stock increase' : 'Manual stock decrease');
+      setProducts(updated);
+      setMovements(await getLocalStockMovements());
+    } catch (error) {
+      Alert.alert('Stock not updated', error.message || 'Please try again.');
+    }
   };
 
   const lowCount = products.filter(product => Number(product.quantity) <= Number(product.lowStockThreshold)).length;
