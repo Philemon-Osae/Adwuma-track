@@ -4,6 +4,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { getLocalSales } from '../../utils/sales';
 import { getLocalProducts } from '../../utils/inventory';
+import { getLocalExpenses } from '../../utils/expenses';
 
 const GREEN = '#00A651';
 const DARK = '#0A4D2E';
@@ -18,11 +19,16 @@ export default function HomeScreen() {
   const router = useRouter();
   const [sales, setSales] = useState([]);
   const [products, setProducts] = useState([]);
-  useFocusEffect(useCallback(() => { getLocalSales().then(setSales); getLocalProducts().then(setProducts); }, []));
+  const [expenses, setExpenses] = useState([]);
+  useFocusEffect(useCallback(() => { getLocalSales().then(setSales); getLocalProducts().then(setProducts); getLocalExpenses().then(setExpenses); }, []));
   const today = new Date().toDateString();
   const todaysSales = sales.filter(sale => new Date(sale.createdAt).toDateString() === today);
   const todayTotal = todaysSales.reduce((sum, sale) => sum + Number(sale.total ?? sale.amount ?? 0), 0);
   const creditTotal = sales.filter(s => s.paymentMethod === 'Credit').reduce((sum, s) => sum + Number(s.total ?? s.amount ?? 0), 0);
+  const todayExpenses = expenses.filter(item => new Date(item.createdAt).toDateString() === today);
+  const expenseTotal = todayExpenses.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const todayCostOfGoods = todaysSales.reduce((sum, sale) => sum + (sale.items || []).reduce((lineSum, line) => lineSum + Number(line.costTotal ?? (Number(line.quantity || 0) * Number(line.unitCost || 0))), 0), 0);
+  const estimatedProfit = todayTotal - todayCostOfGoods - expenseTotal;
   const lowStock = products.filter(p => Number(p.quantity || 0) <= Number(p.lowStockThreshold || 0)).length;
   return <ScrollView style={styles.page} contentContainerStyle={styles.content}>
     <View style={styles.header}><View><Text style={styles.eyebrow}>YOUR BUSINESS. YOUR MONEY.</Text><Text style={styles.heading}>Good day 👋</Text><Text style={styles.subheading}>Here is your business overview.</Text></View><Pressable style={styles.avatar}><Ionicons name="notifications-outline" size={22} color={DARK} /></Pressable></View>
@@ -33,17 +39,19 @@ export default function HomeScreen() {
     <View style={styles.sectionHeading}><Text style={styles.sectionTitle}>Business overview</Text><Text style={styles.period}>Today</Text></View>
     <View style={styles.metrics}>
       <Metric label="Sales" value={`GH₵ ${money(todayTotal)}`} note={`${todaysSales.length} transactions`} icon="trending-up-outline" />
-      <Metric label="Expenses" value="GH₵ 0.00" note="Expense tracking not connected" icon="wallet-outline" />
+      <Metric label="Expenses" value={`GH₵ ${money(expenseTotal)}`} note={`${todayExpenses.length} records today`} icon="wallet-outline" />
+      <Metric label="Estimated profit" value={`GH₵ ${money(estimatedProfit)}`} note="Sales − product cost − expenses" icon="analytics-outline" />
       <Metric label="Outstanding debts" value={`GH₵ ${money(creditTotal)}`} note="Recorded credit sales (not repayments)" icon="people-outline" />
       <Metric label="Low-stock products" value={String(lowStock)} note={`${products.length} products recorded`} icon="cube-outline" />
     </View>
     <Text style={styles.sectionTitle}>Quick actions</Text><View style={styles.actions}>
       <Action label="Record a sale" icon="add-circle-outline" onPress={() => router.push('/(tabs)/transactions')} />
       <Action label="Add product" icon="cube-outline" onPress={() => router.push('/(tabs)/inventory')} />
+      <Action label="Record expense" icon="wallet-outline" onPress={() => router.push('/(tabs)/expenses')} />
       <Action label="View debtors" icon="people-outline" onPress={() => router.push('/(tabs)/debtors')} />
       <Action label="Business profile" icon="storefront-outline" onPress={() => router.push('/(tabs)/profile')} />
     </View>
-    <View style={styles.emptyCard}><View style={styles.emptyIcon}><Ionicons name="bar-chart-outline" size={26} color={GREEN} /></View><Text style={styles.emptyTitle}>Build a clearer picture of your business</Text><Text style={styles.emptyText}>Record sales consistently. Adwuma Track helps you keep an eye on sales, stock and customer debts.</Text><Text style={styles.offlineNote}><Ionicons name="cloud-offline-outline" size={14} color={DARK} /> Sales and stock are stored on this device for now</Text></View>
+    <View style={styles.emptyCard}><View style={styles.emptyIcon}><Ionicons name="bar-chart-outline" size={26} color={GREEN} /></View><Text style={styles.emptyTitle}>Build a clearer picture of your business</Text><Text style={styles.emptyText}>Record sales and expenses consistently. Estimated profit uses saved product costs where available; it is not yet a full accounting statement.</Text><Text style={styles.offlineNote}><Ionicons name="cloud-offline-outline" size={14} color={DARK} /> Sales and stock are stored on this device for now</Text></View>
     <Text style={styles.footer}>Adwuma Track · Your Business. Your Money. Your Growth.</Text>
   </ScrollView>;
 }
