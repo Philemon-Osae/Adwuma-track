@@ -3,6 +3,7 @@ import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleShee
 import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { adjustLocalStock, getLocalProducts, saveLocalProduct } from '../../utils/inventory';
+import { getLocalStockMovements } from '../../utils/stockMovements';
 
 const GREEN = '#00A651';
 const DARK = '#0A4D2E';
@@ -13,6 +14,7 @@ function money(value) {
 
 export default function InventoryScreen() {
   const [products, setProducts] = useState([]);
+  const [movements, setMovements] = useState([]);
   const [name, setName] = useState('');
   const [sku, setSku] = useState('');
   const [unit, setUnit] = useState('piece');
@@ -23,7 +25,11 @@ export default function InventoryScreen() {
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const loadProducts = useCallback(async () => setProducts(await getLocalProducts()), []);
+  const loadProducts = useCallback(async () => {
+    const [savedProducts, savedMovements] = await Promise.all([getLocalProducts(), getLocalStockMovements()]);
+    setProducts(savedProducts);
+    setMovements(savedMovements);
+  }, []);
   useFocusEffect(useCallback(() => { loadProducts(); }, [loadProducts]));
 
   const submitProduct = async () => {
@@ -147,6 +153,16 @@ export default function InventoryScreen() {
             </View>
           );
         })}
+        <View style={styles.historyHeader}><Text style={styles.sectionTitle}>Stock movement history</Text><Text style={styles.count}>{movements.length} records</Text></View>
+        {movements.length === 0 ? <View style={styles.historyEmpty}><Ionicons name="time-outline" size={20} color="#8A968F" /><Text style={styles.historyEmptyText}>Stock changes will appear here when you add opening stock, record sales or adjust quantities.</Text></View> : movements.slice(0, 20).map(movement => {
+          const isIncrease = Number(movement.quantityDelta) > 0;
+          const label = movement.type === 'sale' ? 'Sale' : movement.type === 'opening_stock' ? 'Opening stock' : isIncrease ? 'Stock increased' : 'Stock decreased';
+          return <View key={movement.id} style={styles.movementRow}>
+            <View style={[styles.movementIcon, isIncrease ? styles.movementIn : styles.movementOut]}><Ionicons name={movement.type === 'sale' ? 'cart-outline' : isIncrease ? 'add' : 'remove'} size={17} color={isIncrease ? DARK : '#9B4A3F'} /></View>
+            <View style={styles.movementInfo}><Text style={styles.movementName}>{movement.productName} · {label}</Text><Text style={styles.movementMeta}>{movement.note || 'Stock movement'} · {new Date(movement.createdAt).toLocaleString()}</Text><Text style={styles.movementBalance}>Balance: {movement.quantityAfter} {products.find(p => p.id === movement.productId)?.unit || ''}</Text></View>
+            <Text style={[styles.movementQty, { color: isIncrease ? GREEN : '#A34B40' }]}>{isIncrease ? '+' : ''}{movement.quantityDelta}</Text>
+          </View>;
+        })}
         <Text style={styles.footer}>Inventory is stored on this device. Product sales now deduct stock automatically; cloud backup is not connected yet.</Text>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -200,5 +216,6 @@ const styles = StyleSheet.create({
   adjustButtons: { flexDirection: 'row', gap: 8 },
   adjustButton: { width: 31, height: 29, borderRadius: 9, backgroundColor: '#E8F5E9', alignItems: 'center', justifyContent: 'center' },
   lowNotice: { color: '#94651A', fontSize: 10, marginTop: 9 },
+  historyHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 23, marginBottom: 11 }, historyEmpty: { backgroundColor: '#FFFFFF', borderRadius: 13, padding: 15, borderWidth: 1, borderColor: '#E6EEE8', flexDirection: 'row', alignItems: 'center', gap: 10 }, historyEmptyText: { color: '#849188', fontSize: 10, lineHeight: 15, flex: 1 }, movementRow: { backgroundColor: '#FFFFFF', borderRadius: 13, padding: 12, marginBottom: 8, borderWidth: 1, borderColor: '#E6EEE8', flexDirection: 'row', alignItems: 'center', gap: 9 }, movementIcon: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' }, movementIn: { backgroundColor: '#E8F5E9' }, movementOut: { backgroundColor: '#FCECE9' }, movementInfo: { flex: 1 }, movementName: { color: DARK, fontSize: 11, fontWeight: '800' }, movementMeta: { color: '#849188', fontSize: 9, marginTop: 3 }, movementBalance: { color: '#63766A', fontSize: 9, marginTop: 3 }, movementQty: { fontSize: 12, fontWeight: '900' },
   footer: { color: '#89958D', fontSize: 10, lineHeight: 16, textAlign: 'center', marginTop: 15 }
 });
