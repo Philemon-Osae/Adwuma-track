@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { saveLocalStockMovement } from './stockMovements';
 
-const INVENTORY_KEY = '@adwuma_track_inventory_v1';
+export const INVENTORY_KEY = '@adwuma_track_inventory_v1';
 
 export async function getLocalProducts() {
   try {
