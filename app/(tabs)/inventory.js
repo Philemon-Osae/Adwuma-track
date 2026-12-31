@@ -4,6 +4,7 @@ import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { adjustLocalStock, getLocalProducts, saveLocalProduct } from '../../utils/inventory';
 import { getLocalStockMovements } from '../../utils/stockMovements';
+import { getLocalPurchases, recordLocalPurchase } from '../../utils/purchases';
 
 const GREEN = '#00A651';
 const DARK = '#0A4D2E';
@@ -15,6 +16,14 @@ function money(value) {
 export default function InventoryScreen() {
   const [products, setProducts] = useState([]);
   const [movements, setMovements] = useState([]);
+  const [purchases, setPurchases] = useState([]);
+  const [showPurchaseForm, setShowPurchaseForm] = useState(false);
+  const [purchaseProductId, setPurchaseProductId] = useState('');
+  const [purchaseQuantity, setPurchaseQuantity] = useState('1');
+  const [purchaseUnitCost, setPurchaseUnitCost] = useState('');
+  const [supplier, setSupplier] = useState('');
+  const [purchaseNote, setPurchaseNote] = useState('');
+  const [savingPurchase, setSavingPurchase] = useState(false);
   const [name, setName] = useState('');
   const [sku, setSku] = useState('');
   const [unit, setUnit] = useState('piece');
@@ -26,9 +35,10 @@ export default function InventoryScreen() {
   const [saving, setSaving] = useState(false);
 
   const loadProducts = useCallback(async () => {
-    const [savedProducts, savedMovements] = await Promise.all([getLocalProducts(), getLocalStockMovements()]);
+    const [savedProducts, savedMovements, savedPurchases] = await Promise.all([getLocalProducts(), getLocalStockMovements(), getLocalPurchases()]);
     setProducts(savedProducts);
     setMovements(savedMovements);
+    setPurchases(savedPurchases);
   }, []);
   useFocusEffect(useCallback(() => { loadProducts(); }, [loadProducts]));
 
@@ -78,6 +88,30 @@ export default function InventoryScreen() {
     }
   };
 
+
+  const submitPurchase = async () => {
+    const product = products.find(item => item.id === purchaseProductId);
+    if (!product) return Alert.alert('Select a product', 'Choose the product being restocked.');
+    const qty = Number(purchaseQuantity);
+    const cost = Number(purchaseUnitCost);
+    if (!Number.isFinite(qty) || qty <= 0) return Alert.alert('Invalid quantity', 'Enter a quantity greater than zero.');
+    if (purchaseUnitCost.trim() === '' || !Number.isFinite(cost) || cost < 0) return Alert.alert('Invalid unit cost', 'Enter the cost paid for one unit.');
+    setSavingPurchase(true);
+    try {
+      const result = await recordLocalPurchase({ productId: product.id, quantity: qty, unitCost: cost, supplier, note: purchaseNote });
+      setProducts(result.products);
+      setMovements(result.movements);
+      setPurchases(result.purchases);
+      setPurchaseQuantity('1'); setPurchaseUnitCost(''); setSupplier(''); setPurchaseNote('');
+      setShowPurchaseForm(false);
+      Alert.alert('Purchase recorded', `Added ${qty} ${product.unit || 'unit'} of ${product.name}. Stock is now ${result.purchase.quantity + Number(product.quantity || 0)}.`);
+    } catch (error) {
+      Alert.alert('Purchase not saved', error.message || 'Please try again.');
+    } finally {
+      setSavingPurchase(false);
+    }
+  };
+
   const lowCount = products.filter(product => Number(product.quantity) <= Number(product.lowStockThreshold)).length;
 
   return (
@@ -123,6 +157,39 @@ export default function InventoryScreen() {
           </View>
         )}
 
+
+        <Pressable style={styles.purchaseButton} onPress={() => { setShowPurchaseForm(!showPurchaseForm); if (!purchaseProductId && products[0]) { setPurchaseProductId(products[0].id); setPurchaseUnitCost(String(products[0].buyingPrice ?? '')); } }}>
+          <Ionicons name="cart-outline" size={19} color={DARK} />
+          <Text style={styles.purchaseButtonText}>{showPurchaseForm ? 'Close purchase form' : 'Record stock purchase'}</Text>
+        </Pressable>
+        {showPurchaseForm && (
+          <View style={styles.formCard}>
+            <Text style={styles.formTitle}>Restock products</Text>
+            <Text style={styles.label}>PRODUCT *</Text>
+            <View style={styles.purchaseChoices}>
+              {products.map(product => <Pressable key={product.id} onPress={() => { setPurchaseProductId(product.id); setPurchaseUnitCost(String(product.buyingPrice ?? '')); }} style={[styles.purchaseChoice, purchaseProductId === product.id && styles.purchaseChoiceActive]}>
+                <Text style={styles.purchaseChoiceName}>{product.name}</Text>
+                <Text style={styles.purchaseChoiceMeta}>Current: {product.quantity} {product.unit || 'piece'}</Text>
+              </Pressable>)}
+            </View>
+            <View style={styles.twoColumns}>
+              <View style={styles.fieldHalf}><Text style={styles.label}>QUANTITY *</Text><TextInput value={purchaseQuantity} onChangeText={setPurchaseQuantity} keyboardType="decimal-pad" style={styles.input} /></View>
+              <View style={styles.fieldHalf}><Text style={styles.label}>COST PER UNIT (GH₵) *</Text><TextInput value={purchaseUnitCost} onChangeText={setPurchaseUnitCost} keyboardType="decimal-pad" placeholder="0.00" style={styles.input} placeholderTextColor="#9AA69E" /></View>
+            </View>
+            <Text style={styles.label}>SUPPLIER (OPTIONAL)</Text>
+            <TextInput value={supplier} onChangeText={setSupplier} placeholder="Supplier or market name" style={styles.input} placeholderTextColor="#9AA69E" />
+            <Text style={styles.label}>NOTE / RECEIPT REFERENCE (OPTIONAL)</Text>
+            <TextInput value={purchaseNote} onChangeText={setPurchaseNote} placeholder="Any useful purchase details" style={styles.input} placeholderTextColor="#9AA69E" />
+            <Text style={styles.purchaseHint}>The app adds the quantity to stock and recalculates the product's weighted average buying cost.</Text>
+            <Pressable disabled={savingPurchase} onPress={submitPurchase} style={[styles.saveButton, savingPurchase && { opacity: 0.6 }]}><Text style={styles.saveText}>{savingPurchase ? 'Saving...' : 'Save purchase & increase stock'}</Text></Pressable>
+          </View>
+        )}
+        <View style={styles.historyHeader}><Text style={styles.sectionTitle}>Recent purchases</Text><Text style={styles.count}>{purchases.length} records</Text></View>
+        {purchases.length === 0 ? <View style={styles.historyEmpty}><Ionicons name="cart-outline" size={20} color="#8A968F" /><Text style={styles.historyEmptyText}>Supplier purchases and restocks will appear here.</Text></View> : purchases.slice(0, 5).map(purchase => <View key={purchase.id} style={styles.movementRow}>
+          <View style={[styles.movementIcon, styles.movementIn]}><Ionicons name="cart-outline" size={17} color={DARK} /></View>
+          <View style={styles.movementInfo}><Text style={styles.movementName}>{purchase.productName} · {purchase.quantity} {purchase.unit}</Text><Text style={styles.movementMeta}>{purchase.supplier || 'Supplier not specified'} · {new Date(purchase.createdAt).toLocaleString()}</Text><Text style={styles.movementBalance}>Cost: GH₵ {money(purchase.totalCost)} · Unit: GH₵ {money(purchase.unitCost)}</Text></View>
+        </View>)}
+
         <View style={styles.listHeader}><Text style={styles.sectionTitle}>Your products</Text><Text style={styles.count}>{products.length}</Text></View>
         {products.length === 0 ? (
           <View style={styles.empty}>
@@ -161,9 +228,9 @@ export default function InventoryScreen() {
         <View style={styles.historyHeader}><Text style={styles.sectionTitle}>Stock movement history</Text><Text style={styles.count}>{movements.length} records</Text></View>
         {movements.length === 0 ? <View style={styles.historyEmpty}><Ionicons name="time-outline" size={20} color="#8A968F" /><Text style={styles.historyEmptyText}>Stock changes will appear here when you add opening stock, record sales or adjust quantities.</Text></View> : movements.slice(0, 20).map(movement => {
           const isIncrease = Number(movement.quantityDelta) > 0;
-          const label = movement.type === 'sale' ? 'Sale' : movement.type === 'opening_stock' ? 'Opening stock' : isIncrease ? 'Stock increased' : 'Stock decreased';
+          const label = movement.type === 'sale' ? 'Sale' : movement.type === 'purchase' ? 'Purchase / restock' : movement.type === 'opening_stock' ? 'Opening stock' : isIncrease ? 'Stock increased' : 'Stock decreased';
           return <View key={movement.id} style={styles.movementRow}>
-            <View style={[styles.movementIcon, isIncrease ? styles.movementIn : styles.movementOut]}><Ionicons name={movement.type === 'sale' ? 'cart-outline' : isIncrease ? 'add' : 'remove'} size={17} color={isIncrease ? DARK : '#9B4A3F'} /></View>
+            <View style={[styles.movementIcon, isIncrease ? styles.movementIn : styles.movementOut]}><Ionicons name={movement.type === 'sale' || movement.type === 'purchase' ? 'cart-outline' : isIncrease ? 'add' : 'remove'} size={17} color={isIncrease ? DARK : '#9B4A3F'} /></View>
             <View style={styles.movementInfo}><Text style={styles.movementName}>{movement.productName} · {label}</Text><Text style={styles.movementMeta}>{movement.note || 'Stock movement'} · {new Date(movement.createdAt).toLocaleString()}</Text><Text style={styles.movementBalance}>Balance: {movement.quantityAfter} {products.find(p => p.id === movement.productId)?.unit || ''}</Text></View>
             <Text style={[styles.movementQty, { color: isIncrease ? GREEN : '#A34B40' }]}>{isIncrease ? '+' : ''}{movement.quantityDelta}</Text>
           </View>;
@@ -188,6 +255,9 @@ const styles = StyleSheet.create({
   statLabel: { color: '#7A887F', fontSize: 11, marginTop: 4 },
   addButton: { backgroundColor: GREEN, borderRadius: 12, padding: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, marginBottom: 15 },
   addButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
+  purchaseButton: { backgroundColor: '#E8F5E9', borderRadius: 12, padding: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, marginBottom: 15 },
+  purchaseButtonText: { color: DARK, fontSize: 12, fontWeight: '800' },
+  purchaseChoices: { gap: 7 }, purchaseChoice: { borderWidth: 1, borderColor: '#DCE8DF', borderRadius: 10, padding: 10 }, purchaseChoiceActive: { borderColor: GREEN, backgroundColor: '#E8F5E9' }, purchaseChoiceName: { color: DARK, fontSize: 11, fontWeight: '800' }, purchaseChoiceMeta: { color: '#718078', fontSize: 9, marginTop: 3 }, purchaseHint: { color: '#63766A', fontSize: 10, lineHeight: 15, marginTop: 10 },
   formCard: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 15, borderWidth: 1, borderColor: '#E5EDE7', marginBottom: 20 },
   formTitle: { color: DARK, fontSize: 16, fontWeight: '800' },
   label: { color: '#68766E', fontSize: 9, fontWeight: '800', letterSpacing: 0.5, marginTop: 14, marginBottom: 7 },
