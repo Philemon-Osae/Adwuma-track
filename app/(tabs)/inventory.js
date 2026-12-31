@@ -147,7 +147,7 @@ export default function InventoryScreen() {
             </View>
           );
         })}
-        <Text style={styles.footer}>Inventory is currently stored on this device. Cloud backup and sale-linked stock deduction are the next integration steps.</Text>
+        <Text style={styles.footer}>Inventory is stored on this device. Product sales now deduct stock automatically; cloud backup is not connected yet.</Text>
       </ScrollView>
     </KeyboardAvoidingView>
   );
