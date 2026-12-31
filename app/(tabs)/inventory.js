@@ -1,0 +1,204 @@
+import { useCallback, useState } from 'react';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { adjustLocalStock, getLocalProducts, saveLocalProduct } from '../../utils/inventory';
+
+const GREEN = '#00A651';
+const DARK = '#0A4D2E';
+
+function money(value) {
+  return Number(value || 0).toLocaleString('en-GH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+export default function InventoryScreen() {
+  const [products, setProducts] = useState([]);
+  const [name, setName] = useState('');
+  const [sku, setSku] = useState('');
+  const [unit, setUnit] = useState('piece');
+  const [buyingPrice, setBuyingPrice] = useState('');
+  const [sellingPrice, setSellingPrice] = useState('');
+  const [quantity, setQuantity] = useState('0');
+  const [lowStock, setLowStock] = useState('5');
+  const [showForm, setShowForm] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const loadProducts = useCallback(async () => setProducts(await getLocalProducts()), []);
+  useFocusEffect(useCallback(() => { loadProducts(); }, [loadProducts]));
+
+  const submitProduct = async () => {
+    const buy = Number(buyingPrice);
+    const sell = Number(sellingPrice);
+    const qty = Number(quantity);
+    const threshold = Number(lowStock);
+    if (!name.trim()) return Alert.alert('Product name required', 'Enter a name for this product.');
+    if (!sellingPrice.trim() || !Number.isFinite(sell) || sell < 0) return Alert.alert('Invalid selling price', 'Enter a valid selling price.');
+    if (buyingPrice.trim() && (!Number.isFinite(buy) || buy < 0)) return Alert.alert('Invalid buying price', 'Enter a valid buying price or leave it blank.');
+    if (!Number.isFinite(qty) || qty < 0 || !Number.isFinite(threshold) || threshold < 0) return Alert.alert('Check stock quantity', 'Quantity and low-stock level must be zero or higher.');
+
+    setSaving(true);
+    try {
+      const product = {
+        id: String(Date.now()),
+        name: name.trim(),
+        sku: sku.trim(),
+        unit: unit.trim() || 'piece',
+        buyingPrice: buyingPrice.trim() ? Number(buy.toFixed(2)) : null,
+        sellingPrice: Number(sell.toFixed(2)),
+        quantity: Number(qty.toFixed(3)),
+        lowStockThreshold: Number(threshold.toFixed(3)),
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+      const updated = await saveLocalProduct(product);
+      setProducts(updated);
+      setName(''); setSku(''); setUnit('piece'); setBuyingPrice(''); setSellingPrice(''); setQuantity('0'); setLowStock('5'); setShowForm(false);
+      Alert.alert('Product saved', 'The product is stored on this device. Supabase sync is not connected yet.');
+    } catch {
+      Alert.alert('Could not save product', 'Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const changeStock = async (product, difference) => {
+    if (difference < 0 && Number(product.quantity) <= 0) return;
+    const updated = await adjustLocalStock(product.id, difference);
+    setProducts(updated);
+  };
+
+  const lowCount = products.filter(product => Number(product.quantity) <= Number(product.lowStockThreshold)).length;
+
+  return (
+    <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <View style={styles.header}>
+          <View>
+            <Text style={styles.eyebrow}>PRODUCTS & STOCK</Text>
+            <Text style={styles.title}>Inventory</Text>
+            <Text style={styles.subtitle}>Know what you have in your shop.</Text>
+          </View>
+          <View style={styles.headerIcon}><Ionicons name="cube-outline" size={25} color={GREEN} /></View>
+        </View>
+
+        <View style={styles.stats}>
+          <View style={styles.stat}><Text style={styles.statValue}>{products.length}</Text><Text style={styles.statLabel}>Products</Text></View>
+          <View style={styles.stat}><Text style={[styles.statValue, lowCount > 0 && { color: '#B7791F' }]}>{lowCount}</Text><Text style={styles.statLabel}>Low stock</Text></View>
+        </View>
+
+        <Pressable style={styles.addButton} onPress={() => setShowForm(!showForm)}>
+          <Ionicons name={showForm ? 'close' : 'add'} size={20} color="#FFFFFF" />
+          <Text style={styles.addButtonText}>{showForm ? 'Close product form' : 'Add a product'}</Text>
+        </Pressable>
+
+        {showForm && (
+          <View style={styles.formCard}>
+            <Text style={styles.formTitle}>New product</Text>
+            <Text style={styles.label}>PRODUCT NAME *</Text>
+            <TextInput value={name} onChangeText={setName} placeholder="e.g. Sugar" style={styles.input} placeholderTextColor="#9AA69E" />
+            <Text style={styles.label}>SKU / PRODUCT CODE (OPTIONAL)</Text>
+            <TextInput value={sku} onChangeText={setSku} placeholder="e.g. SUG-001" style={styles.input} placeholderTextColor="#9AA69E" autoCapitalize="characters" />
+            <Text style={styles.label}>UNIT</Text>
+            <TextInput value={unit} onChangeText={setUnit} placeholder="piece, kg, bag, crate..." style={styles.input} placeholderTextColor="#9AA69E" />
+            <View style={styles.twoColumns}>
+              <View style={styles.fieldHalf}><Text style={styles.label}>BUYING PRICE (GH₵)</Text><TextInput value={buyingPrice} onChangeText={setBuyingPrice} keyboardType="decimal-pad" placeholder="Optional" style={styles.input} placeholderTextColor="#9AA69E" /></View>
+              <View style={styles.fieldHalf}><Text style={styles.label}>SELLING PRICE (GH₵) *</Text><TextInput value={sellingPrice} onChangeText={setSellingPrice} keyboardType="decimal-pad" placeholder="0.00" style={styles.input} placeholderTextColor="#9AA69E" /></View>
+            </View>
+            <View style={styles.twoColumns}>
+              <View style={styles.fieldHalf}><Text style={styles.label}>OPENING QUANTITY</Text><TextInput value={quantity} onChangeText={setQuantity} keyboardType="decimal-pad" style={styles.input} /></View>
+              <View style={styles.fieldHalf}><Text style={styles.label}>LOW-STOCK ALERT AT</Text><TextInput value={lowStock} onChangeText={setLowStock} keyboardType="decimal-pad" style={styles.input} /></View>
+            </View>
+            <Pressable disabled={saving} onPress={submitProduct} style={[styles.saveButton, saving && { opacity: 0.6 }]}><Text style={styles.saveText}>{saving ? 'Saving...' : 'Save product'}</Text></Pressable>
+          </View>
+        )}
+
+        <View style={styles.listHeader}><Text style={styles.sectionTitle}>Your products</Text><Text style={styles.count}>{products.length}</Text></View>
+        {products.length === 0 ? (
+          <View style={styles.empty}>
+            <View style={styles.emptyIcon}><Ionicons name="cube-outline" size={27} color={GREEN} /></View>
+            <Text style={styles.emptyTitle}>No products yet</Text>
+            <Text style={styles.emptyText}>Add the products you sell, their prices and current quantities to begin tracking stock.</Text>
+          </View>
+        ) : products.map(product => {
+          const isLow = Number(product.quantity) <= Number(product.lowStockThreshold);
+          return (
+            <View key={product.id} style={styles.productCard}>
+              <View style={styles.productTop}>
+                <View style={styles.productIcon}><Ionicons name="pricetag-outline" size={19} color={GREEN} /></View>
+                <View style={styles.productDetails}>
+                  <Text style={styles.productName}>{product.name}</Text>
+                  <Text style={styles.productMeta}>{product.sku ? product.sku + ' · ' : ''}Per {product.unit}</Text>
+                </View>
+                <View style={[styles.stockBadge, isLow && styles.lowBadge]}><Text style={[styles.stockBadgeText, isLow && styles.lowBadgeText]}>{isLow ? 'LOW STOCK' : 'IN STOCK'}</Text></View>
+              </View>
+              <View style={styles.productPrices}>
+                <View><Text style={styles.priceLabel}>SELLING PRICE</Text><Text style={styles.priceValue}>GH₵ {money(product.sellingPrice)}</Text></View>
+                <View><Text style={styles.priceLabel}>BUYING PRICE</Text><Text style={styles.priceValue}>{product.buyingPrice == null ? 'Not set' : 'GH₵ ' + money(product.buyingPrice)}</Text></View>
+                <View><Text style={styles.priceLabel}>QUANTITY</Text><Text style={styles.priceValue}>{product.quantity} {product.unit}</Text></View>
+              </View>
+              <View style={styles.stockControls}>
+                <Text style={styles.adjustLabel}>Adjust stock</Text>
+                <View style={styles.adjustButtons}>
+                  <Pressable onPress={() => changeStock(product, -1)} style={styles.adjustButton}><Ionicons name="remove" size={18} color={DARK} /></Pressable>
+                  <Pressable onPress={() => changeStock(product, 1)} style={styles.adjustButton}><Ionicons name="add" size={18} color={DARK} /></Pressable>
+                </View>
+              </View>
+              {isLow && <Text style={styles.lowNotice}><Ionicons name="warning-outline" size={13} color="#A36B14" /> Restock soon · Alert level: {product.lowStockThreshold} {product.unit}</Text>}
+            </View>
+          );
+        })}
+        <Text style={styles.footer}>Inventory is currently stored on this device. Cloud backup and sale-linked stock deduction are the next integration steps.</Text>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: '#F7FAF7' },
+  content: { padding: 18, paddingBottom: 38 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 },
+  eyebrow: { color: GREEN, fontSize: 10, fontWeight: '800', letterSpacing: 1 },
+  title: { color: DARK, fontSize: 24, fontWeight: '800', marginTop: 5 },
+  subtitle: { color: '#718078', fontSize: 12, marginTop: 5 },
+  headerIcon: { width: 46, height: 46, borderRadius: 15, backgroundColor: '#E8F5E9', alignItems: 'center', justifyContent: 'center' },
+  stats: { flexDirection: 'row', gap: 10, marginBottom: 15 },
+  stat: { flex: 1, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E6EEE8', borderRadius: 14, padding: 14 },
+  statValue: { color: DARK, fontSize: 21, fontWeight: '800' },
+  statLabel: { color: '#7A887F', fontSize: 11, marginTop: 4 },
+  addButton: { backgroundColor: GREEN, borderRadius: 12, padding: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, marginBottom: 15 },
+  addButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
+  formCard: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 15, borderWidth: 1, borderColor: '#E5EDE7', marginBottom: 20 },
+  formTitle: { color: DARK, fontSize: 16, fontWeight: '800' },
+  label: { color: '#68766E', fontSize: 9, fontWeight: '800', letterSpacing: 0.5, marginTop: 14, marginBottom: 7 },
+  input: { borderWidth: 1, borderColor: '#DCE8DF', borderRadius: 10, padding: 12, color: DARK, fontSize: 13 },
+  twoColumns: { flexDirection: 'row', gap: 9 },
+  fieldHalf: { flex: 1 },
+  saveButton: { backgroundColor: DARK, borderRadius: 11, padding: 14, alignItems: 'center', marginTop: 19 },
+  saveText: { color: '#FFFFFF', fontWeight: '800', fontSize: 13 },
+  listHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  sectionTitle: { color: DARK, fontSize: 16, fontWeight: '800' },
+  count: { color: GREEN, fontSize: 12, fontWeight: '800' },
+  empty: { backgroundColor: '#FFFFFF', borderRadius: 15, borderWidth: 1, borderColor: '#E6EEE8', padding: 25, alignItems: 'center' },
+  emptyIcon: { width: 50, height: 50, borderRadius: 15, backgroundColor: '#E8F5E9', alignItems: 'center', justifyContent: 'center' },
+  emptyTitle: { color: DARK, fontSize: 14, fontWeight: '800', marginTop: 11 },
+  emptyText: { color: '#829087', fontSize: 11, lineHeight: 17, textAlign: 'center', marginTop: 6 },
+  productCard: { backgroundColor: '#FFFFFF', borderRadius: 15, borderWidth: 1, borderColor: '#E6EEE8', padding: 14, marginBottom: 10 },
+  productTop: { flexDirection: 'row', alignItems: 'center' },
+  productIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: '#E8F5E9', alignItems: 'center', justifyContent: 'center', marginRight: 9 },
+  productDetails: { flex: 1 },
+  productName: { color: DARK, fontSize: 13, fontWeight: '800' },
+  productMeta: { color: '#89958D', fontSize: 10, marginTop: 3 },
+  stockBadge: { backgroundColor: '#E8F5E9', borderRadius: 7, paddingHorizontal: 8, paddingVertical: 5 },
+  stockBadgeText: { color: DARK, fontSize: 8, fontWeight: '800' },
+  lowBadge: { backgroundColor: '#FFF2D9' },
+  lowBadgeText: { color: '#9A6412' },
+  productPrices: { flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 1, borderBottomWidth: 1, borderColor: '#EEF2EF', paddingVertical: 12, marginTop: 13 },
+  priceLabel: { color: '#8B978F', fontSize: 8, fontWeight: '700' },
+  priceValue: { color: DARK, fontSize: 11, fontWeight: '800', marginTop: 5 },
+  stockControls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 11 },
+  adjustLabel: { color: '#718078', fontSize: 10, fontWeight: '700' },
+  adjustButtons: { flexDirection: 'row', gap: 8 },
+  adjustButton: { width: 31, height: 29, borderRadius: 9, backgroundColor: '#E8F5E9', alignItems: 'center', justifyContent: 'center' },
+  lowNotice: { color: '#94651A', fontSize: 10, marginTop: 9 },
+  footer: { color: '#89958D', fontSize: 10, lineHeight: 16, textAlign: 'center', marginTop: 15 }
+});
