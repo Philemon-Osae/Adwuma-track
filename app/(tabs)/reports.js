@@ -8,7 +8,7 @@ import { getLocalProducts } from '../../utils/inventory';
 import { getLocalDebtPayments, getDebtorBalances } from '../../utils/debts';
 import { getCachedBranchWorkspace } from '../../utils/cloud';
 import { getBranchStockMap } from '../../utils/branchStock';
-import { getLocalSuppliers, getLocalSupplierPayments, getSupplierBalances } from '../../utils/suppliers';
+import { getLocalSupplierPayments } from '../../utils/suppliers';
 import { getLocalPurchases } from '../../utils/purchases';
 
 const GREEN = '#00A651';
@@ -59,7 +59,6 @@ export default function ReportsScreen() {
   const [expenses, setExpenses] = useState([]);
   const [products, setProducts] = useState([]);
   const [payments, setPayments] = useState([]);
-  const [suppliers, setSuppliers] = useState([]);
   const [purchases, setPurchases] = useState([]);
   const [supplierPayments, setSupplierPayments] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -71,14 +70,13 @@ export default function ReportsScreen() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [nextSales, nextExpenses, nextProducts, nextPayments, nextSuppliers, nextPurchases, nextSupplierPayments, nextStock, workspace] = await Promise.all([
-        getLocalSales(), getLocalExpenses(), getLocalProducts(), getLocalDebtPayments(), getLocalSuppliers(), getLocalPurchases(), getLocalSupplierPayments(), getBranchStockMap(), getCachedBranchWorkspace().catch(() => null)
+      const [nextSales, nextExpenses, nextProducts, nextPayments, nextPurchases, nextSupplierPayments, nextStock, workspace] = await Promise.all([
+        getLocalSales(), getLocalExpenses(), getLocalProducts(), getLocalDebtPayments(), getLocalPurchases(), getLocalSupplierPayments(), getBranchStockMap(), getCachedBranchWorkspace().catch(() => null)
       ]);
       setSales(nextSales);
       setExpenses(nextExpenses);
       setProducts(nextProducts);
       setPayments(nextPayments);
-      setSuppliers(nextSuppliers);
       setPurchases(nextPurchases);
       setSupplierPayments(nextSupplierPayments);
       setBranchStock(nextStock);
@@ -106,7 +104,6 @@ export default function ReportsScreen() {
       return date && date >= start && date <= now;
     };
     const inBranch = item => branchFilter === 'all' || item.branchId === branchFilter;
-    const unassignedCount = branchFilter === 'all' ? 0 : 0;
     const branchSales = sales.filter(inBranch);
     const branchExpenses = expenses.filter(inBranch);
     const branchPurchases = purchases.filter(inBranch);
@@ -219,9 +216,9 @@ export default function ReportsScreen() {
       costOfGoods: sales.filter(item => item.branchId === branch.id && inRange(item.createdAt)).reduce((sum, item) => sum + saleCost(item), 0),
       transactions: sales.filter(item => item.branchId === branch.id && inRange(item.createdAt)).length
     })).map(item => ({ ...item, estimatedNet: item.sales - item.costOfGoods - item.expenses })).sort((a, b) => b.sales - a.sales);
-    const legacyRecords = branchFilter === 'all' ? 0 : [...sales, ...expenses, ...purchases].filter(item => !item.branchId).length;
+    const legacyRecords = branchFilter === 'all' ? 0 : [...sales, ...expenses, ...purchases, ...payments, ...supplierPayments].filter(item => !item.branchId).length;
     return { rangeSales, rangeExpenses, rangePurchases, rangeSupplierPayments, totalSales, costOfGoods, totalExpenses, inventoryPurchases, supplierPaymentsTotal, supplierOutstanding, grossProfit, netEstimate, methods, topProducts, debtors, outstanding, inventoryValue, categoryRows, branchBreakdown, legacyRecords };
-  }, [sales, expenses, products, payments, suppliers, purchases, supplierPayments, period, branchFilter, branches, branchStock]);
+  }, [sales, expenses, products, payments, purchases, supplierPayments, period, branchFilter, branches, branchStock]);
 
   if (loading) return <View style={styles.loading}><ActivityIndicator size="large" color={GREEN} /><Text style={styles.loadingText}>Preparing your reports…</Text></View>;
 
