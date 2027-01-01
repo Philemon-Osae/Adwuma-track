@@ -40,7 +40,7 @@ export default function CustomersScreen() {
     } catch (error) { Alert.alert('Could not save customer', error.message || 'Please try again.'); }
     finally { setSaving(false); }
   }
-  return <ScrollView style={styles.page} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+  return <ScrollView style={styles.page} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
     <Text style={styles.eyebrow}>CUSTOMER DIRECTORY</Text>
     <Text style={styles.title}>Customers</Text>
     <Text style={styles.subtitle}>Keep customer contact details together and select registered customers when recording credit sales.</Text>
