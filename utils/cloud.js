@@ -877,7 +877,14 @@ function mergeCloudRecords(localRows, incomingRows) {
     if (existing) {
       const index = result.findIndex(item => item.id === existing.id);
       // Keep the device's local ID and local-only fields while refreshing its cloud-backed values.
-      result[index] = { ...existing, ...incoming, id: existing.id };
+      result[index] = {
+        ...existing, ...incoming, id: existing.id,
+        ...(Array.isArray(existing.returns) && existing.returns.length ? { returns: existing.returns } : {}),
+        ...(existing.email && !incoming.email ? { email: existing.email } : {}),
+        ...(existing.address && !incoming.address ? { address: existing.address } : {}),
+        ...(existing.quantityBefore && !incoming.quantityBefore ? { quantityBefore: existing.quantityBefore } : {}),
+        ...(existing.quantityAfter && !incoming.quantityAfter ? { quantityAfter: existing.quantityAfter } : {}),
+      };
       updated += 1;
     } else {
       result.push(incoming);
@@ -917,9 +924,22 @@ export async function restoreCloudWorkspace() {
     fetchAllBusinessRows(client, 'payments', businessId, 'paid_at'),
   ]);
 
-  const [localProducts, localCustomers, localSuppliers] = await Promise.all([getLocalProducts(), getLocalCustomers(), getLocalSuppliers()]);
+  const [localProducts, localCustomers, localSuppliers, localMovements, localSales] = await Promise.all([
+    getLocalProducts(), getLocalCustomers(), getLocalSuppliers(), getLocalStockMovements(), getLocalSales()
+  ]);
   const productIds = new Map();
   const quantityByProduct = new Map();
+  const pendingLocalDelta = new Map();
+  for (const movement of localMovements) {
+    const linkedSale = movement.type === 'sale'
+      ? localSales.find(sale => String(sale.id) === String(movement.sourceId || '').replace(/^sale-/, '') ||
+          String(sale.id) === String(movement.id || '').replace(/^sale-/, '').split('-').slice(1, -1).join('-'))
+      : null;
+    const alreadyInCloud = movement.cloudSynced || (movement.type === 'sale' && linkedSale?.cloudSynced);
+    if (alreadyInCloud) continue;
+    const delta = Number(movement.quantityDelta || 0);
+    if (Number.isFinite(delta)) pendingLocalDelta.set(movement.productId, (pendingLocalDelta.get(movement.productId) || 0) + delta);
+  }
   for (const movement of movements) {
     const quantity = Number(movement.quantity_in_base ?? movement.quantity ?? 0);
     const positive = ['purchase', 'opening_stock', 'adjustment_increase', 'sale_return'].includes(movement.movement_type);
@@ -937,7 +957,8 @@ export async function restoreCloudWorkspace() {
       unit: row.base_unit || 'piece', buyingPrice: Number(row.buying_price || 0),
       sellingPrice: Number(row.selling_price || 0),
       lowStockThreshold: Number(row.low_stock_threshold || 0),
-      quantity: Math.max(0, Number((quantityByProduct.get(row.id) || 0).toFixed(3))),
+      quantity: Math.max(0, Number(((quantityByProduct.get(row.id) || 0) +
+        (pendingLocalDelta.get(localId) || 0)).toFixed(3))),
       createdAt: row.created_at, updatedAt: row.updated_at,
       syncStatus: 'synced', cloudSynced: true,
     };
