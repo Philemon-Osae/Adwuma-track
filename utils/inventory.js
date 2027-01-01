@@ -31,7 +31,6 @@ export async function saveLocalProduct(product) {
     });
   }
   await refreshLowStockReminder().catch(() => {});
-  await refreshLowStockReminder().catch(() => {});
   return updated;
 }
 
@@ -66,5 +65,6 @@ export async function adjustLocalStock(productId, difference, reason = 'Manual a
     await AsyncStorage.setItem(INVENTORY_KEY, JSON.stringify(products));
     throw error;
   }
+  await refreshLowStockReminder().catch(() => {});
   return updated;
 }
