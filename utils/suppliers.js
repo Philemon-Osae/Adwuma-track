@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getLocalBranchContext } from './branchContext';
+import { appendAuditEvent } from './auditLog';
 
 export const SUPPLIERS_KEY = '@adwuma_track_suppliers_v1';
 export const SUPPLIER_PAYMENTS_KEY = '@adwuma_track_supplier_payments_v1';
@@ -57,6 +58,7 @@ export async function recordLocalSupplierPayment({ supplierId, amount, method = 
   const record = { ...branchContext, id: 'supplier-payment-' + Date.now() + '-' + Math.random().toString(36).slice(2,7), supplierId, supplierName: supplier.name, amount: Number(value.toFixed(2)), method, note: String(note || '').trim(), createdAt: new Date().toISOString() };
   const updated = [record, ...payments];
   await AsyncStorage.setItem(SUPPLIER_PAYMENTS_KEY, JSON.stringify(updated));
+  await appendAuditEvent({ action: 'supplier_payment', entityType: 'supplier_payment', entityId: record.id, summary: 'Paid GH₵ ' + record.amount.toFixed(2) + ' to ' + supplier.name, metadata: { amount: record.amount, paymentMethod: record.method, supplierId }, occurredAt: record.createdAt });
   return { payment: record, payments: updated };
 }
 export function getSupplierBalances(suppliers, purchases, payments) {
