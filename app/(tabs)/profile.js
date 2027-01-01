@@ -100,6 +100,7 @@ export default function ProfileScreen() {
       {!cloudBusiness && <Pressable disabled={cloudBusy || !isSupabaseConfigured} onPress={connectBusiness} style={[styles.cloudButton, (cloudBusy || !isSupabaseConfigured) && { opacity: 0.55 }]}><Text style={styles.cloudButtonText}>{cloudBusy ? 'Connecting…' : 'Connect this business to Supabase'}</Text></Pressable>}
       {cloudChoices.length > 1 && <View style={{ marginTop: 10 }}><Text style={styles.label}>ACTIVE CLOUD BUSINESS</Text>{cloudChoices.map(item => <Pressable key={item.id} onPress={() => switchBusiness(item.id)} style={[styles.choice, cloudBusiness?.id === item.id && styles.choiceActive]}><Text style={styles.choiceText}>{item.name}{cloudBusiness?.id === item.id ? '  ✓' : ''}</Text></Pressable>)}</View>}
       <Text style={styles.cloudHint}>{cloudMessage}</Text>
+      <Text style={styles.cloudHint}>Each cloud business has a separate offline workspace on this phone. Switching businesses saves the current workspace and opens the selected one. For a business already backed up online, open Sync Center and restore its cloud data. Your first cloud connection keeps your existing offline records with that business.</Text>
     </View>
     <View style={styles.notice}><Ionicons name="information-circle-outline" size={17} color="#8A6518" /><Text style={styles.noticeText}>Your business profile details are stored locally. Cloud business creation is separate and requires an authenticated Supabase account.</Text></View>
   </ScrollView>;
