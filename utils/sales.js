@@ -86,9 +86,9 @@ export async function recordSaleWithStock(sale) {
   const updatedMovements = [...movementRows, ...movements];
 
   // AsyncStorage has no multi-key transaction; restore prior values if a later write fails.
-  await AsyncStorage.setItem(INVENTORY_KEY, JSON.stringify(updatedProducts));
-  await setBranchStockQuantities(updatedProducts.filter(item => required.has(item.id)).map(item => ({ productId: item.id, branchId: branchContext.branchId, quantity: item.quantity })));
   try {
+    await AsyncStorage.setItem(INVENTORY_KEY, JSON.stringify(updatedProducts));
+    await setBranchStockQuantities(updatedProducts.filter(item => required.has(item.id)).map(item => ({ productId: item.id, branchId: branchContext.branchId, quantity: item.quantity })));
     await AsyncStorage.setItem(SALES_KEY, JSON.stringify(updatedSales));
     await AsyncStorage.setItem(MOVEMENTS_KEY, JSON.stringify(updatedMovements));
   } catch (error) {
