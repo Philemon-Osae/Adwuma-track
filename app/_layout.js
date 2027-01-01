@@ -4,6 +4,7 @@ import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { startAutomaticSync } from '../utils/autoSync';
 import { supabase } from '../utils/supabase';
+import { acceptPendingBusinessInvitations } from '../utils/team';
 
 export default function RootLayout() {
   const router = useRouter();
@@ -37,6 +38,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     if (!session) return undefined;
+    acceptPendingBusinessInvitations().catch(() => {});
     return startAutomaticSync();
   }, [session?.user?.id]);
 
