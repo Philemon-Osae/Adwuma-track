@@ -7,6 +7,8 @@ import { getLocalProducts } from '../../utils/inventory';
 import { getLocalExpenses } from '../../utils/expenses';
 import { getLocalDebtPayments, getDebtorBalances } from '../../utils/debts';
 import { getBusinessProfile } from '../../utils/business';
+import { getLocalSuppliers, getLocalSupplierPayments, getSupplierBalances } from '../../utils/suppliers';
+import { getLocalPurchases } from '../../utils/purchases';
 
 const GREEN = '#00A651';
 const DARK = '#0A4D2E';
@@ -64,6 +66,7 @@ export default function HomeScreen() {
       <Action label="Record expense" icon="wallet-outline" onPress={() => router.push('/(tabs)/expenses')} />
       <Action label="View debtors" icon="people-outline" onPress={() => router.push('/(tabs)/debtors')} />
       <Action label="Customers" icon="person-add-outline" onPress={() => router.push('/(tabs)/customers')} />
+      <Action label="Suppliers & payables" icon="business-outline" onPress={() => router.push('/(tabs)/suppliers')} />
       <Action label="Sync Center" icon="cloud-upload-outline" onPress={() => router.push('/(tabs)/sync')} />
       <Action label="Business profile" icon="storefront-outline" onPress={() => router.push('/(tabs)/profile')} />
       <Action label="Reports & analytics" icon="bar-chart-outline" onPress={() => router.push('/(tabs)/reports')} />
