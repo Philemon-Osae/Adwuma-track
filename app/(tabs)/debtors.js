@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, TextInput, Pressable, Alert } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -20,6 +20,7 @@ export default function DebtorsScreen() {
   const [method, setMethod] = useState('Cash');
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
+  const paymentSubmitLock = useRef(false);
   const [syncing, setSyncing] = useState(false);
   const [debtorQuery, setDebtorQuery] = useState('');
   const [balanceFilter, setBalanceFilter] = useState('Owing');
@@ -56,16 +57,25 @@ export default function DebtorsScreen() {
   });
 
   async function submitPayment() {
-    if (!selected) return;
+    if (!selected || paymentSubmitLock.current) return;
     const value = Number(amount);
     if (!Number.isFinite(value) || value <= 0) {
       Alert.alert('Invalid amount', 'Enter a payment amount greater than zero.');
+      return;
+    }
+    if (!['Cash', 'MoMo'].includes(method)) {
+      Alert.alert('Invalid payment method', 'Choose Cash or MoMo.');
+      return;
+    }
+    if (Math.abs(value * 100 - Math.round(value * 100)) > 0.000001) {
+      Alert.alert('Invalid amount', 'Payments can have up to 2 decimal places.');
       return;
     }
     if (value > selected.balance + 0.001) {
       Alert.alert('Amount is too high', 'The payment cannot be greater than the customer’s outstanding balance.');
       return;
     }
+    paymentSubmitLock.current = true;
     setSaving(true);
     try {
       await recordDebtPayment({ customerName: selected.name, customerId: selected.customerId || null, amount: value, paymentMethod: method, note });
@@ -77,6 +87,7 @@ export default function DebtorsScreen() {
     } catch (error) {
       Alert.alert('Could not save payment', error.message || 'Please try again.');
     } finally {
+      paymentSubmitLock.current = false;
       setSaving(false);
     }
   }
@@ -137,7 +148,7 @@ export default function DebtorsScreen() {
             <View style={styles.paymentForm}>
               <Text style={styles.formTitle}>Payment from {debtor.name}</Text>
               <Text style={styles.fieldLabel}>Amount (GH₵)</Text>
-              <TextInput value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0.00" style={styles.input} />
+              <TextInput value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0.00" accessibilityLabel="Repayment amount in Ghana cedis" style={styles.input} />
               <Text style={styles.fieldLabel}>Payment method</Text>
               <View style={styles.methodRow}>
                 {['Cash', 'MoMo'].map(option => (
@@ -147,7 +158,7 @@ export default function DebtorsScreen() {
                 ))}
               </View>
               <Text style={styles.fieldLabel}>Note (optional)</Text>
-              <TextInput value={note} onChangeText={setNote} placeholder="e.g. Part payment" style={styles.input} />
+              <TextInput value={note} onChangeText={setNote} placeholder="e.g. Part payment" maxLength={240} style={styles.input} />
               <View style={styles.formActions}>
                 <Pressable style={styles.cancelButton} onPress={() => setSelected(null)}><Text style={styles.cancelText}>Cancel</Text></Pressable>
                 <Pressable disabled={saving} style={[styles.saveButton, saving && { opacity: 0.6 }]} onPress={submitPayment}><Text style={styles.saveText}>{saving ? 'Saving…' : 'Save payment'}</Text></Pressable>
