@@ -76,3 +76,8 @@ Products can store an optional barcode. Use the camera scanner when creating a p
 ## Sales receipts
 
 Every saved sale in the Sales screen has **Share PDF** and **Print** actions. Receipts are generated on the device from saved sale lines and the local business profile, so they can be produced offline. PDFs can be shared using Android's share sheet or sent to a compatible printer. Receipts show the recorded payment method; credit sales are clearly labelled as outstanding. The app does not calculate tax or make a tax-compliance claim on receipts.
+
+
+## Sales returns and refunds
+
+From a saved sale, choose **Return items**, select a sold line and enter a quantity. The app prevents returning more than the quantity originally sold (less earlier returns), restores stock locally, and records a `sale_return` stock movement with an optional reason. Cash and MoMo returns are recorded as refunds due; credit returns reduce the customer's outstanding balance. Reports calculate net sales and cost of goods after recorded returns. **Important:** returns currently remain on this device and are not uploaded to Supabase; cloud reports are not return-adjusted until return syncing is implemented.
