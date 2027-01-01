@@ -45,7 +45,6 @@ export async function saveLocalProduct(product) {
     });
   }
   await appendAuditEvent({ action: 'product_created', entityType: 'product', entityId: product.id, summary: 'Added product ' + product.name + ' with opening stock of ' + Number(product.quantity || 0), metadata: { quantity: Number(product.quantity || 0), unit: product.unit || 'piece' }, occurredAt: product.createdAt });
-  await appendAuditEvent({ action: 'stock_adjusted', entityType: 'product', entityId: productId, summary: 'Adjusted ' + product.name + ' stock by ' + actualDelta + ' ' + (product.unit || 'units'), metadata: { quantityBefore: before, quantityAfter: after, quantityDelta: actualDelta, reason: String(reason || '').slice(0, 100) } });
   await refreshLowStockReminder().catch(() => {});
   return updated;
 }
@@ -84,6 +83,7 @@ export async function adjustLocalStock(productId, difference, reason = 'Manual a
     await setBranchStockQuantity(productId, context.branchId, before);
     throw error;
   }
+  await appendAuditEvent({ action: 'stock_adjusted', entityType: 'product', entityId: productId, summary: 'Adjusted ' + product.name + ' stock by ' + actualDelta + ' ' + (product.unit || 'units'), metadata: { quantityBefore: before, quantityAfter: after, quantityDelta: actualDelta, reason: String(reason || '').slice(0, 100) } });
   await refreshLowStockReminder().catch(() => {});
   return updated;
 }
