@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { INVENTORY_KEY } from './inventory';
 import { MOVEMENTS_KEY } from './stockMovements';
 import { refreshLowStockReminder } from './lowStockNotifications';
+import { findOrCreateLocalSupplier } from './suppliers';
 
 const PURCHASES_KEY = '@adwuma_track_purchases_v1';
 
@@ -14,7 +15,7 @@ export async function getLocalPurchases() {
   }
 }
 
-export async function recordLocalPurchase({ productId, quantity, unitCost, supplier = '', note = '' }) {
+export async function recordLocalPurchase({ productId, quantity, unitCost, supplier = '', amountPaid, note = '' }) {
   const qty = Number(quantity);
   const cost = Number(unitCost);
   if (!Number.isFinite(qty) || qty <= 0) throw new Error('Purchase quantity must be greater than zero.');
@@ -32,12 +33,19 @@ export async function recordLocalPurchase({ productId, quantity, unitCost, suppl
   const after = Number((before + qty).toFixed(3));
   const oldCost = Number(product.buyingPrice || 0);
   const newCost = after > 0 ? Number((((before * oldCost) + (qty * cost)) / after).toFixed(2)) : cost;
+  const totalCost = Number((qty * cost).toFixed(2));
+  const paid = amountPaid === undefined || amountPaid === null || amountPaid === '' ? totalCost : Number(amountPaid);
+  if (!Number.isFinite(paid) || paid < 0 || paid > totalCost + 0.001) throw new Error('Amount paid must be between zero and the total purchase cost.');
+  if (paid < totalCost && !String(supplier || '').trim()) throw new Error('Enter a supplier name when recording an unpaid purchase.');
+  const supplierRecord = await findOrCreateLocalSupplier(supplier);
   const now = new Date().toISOString();
   const id = 'purchase-' + Date.now();
   const purchase = {
     id, productId, productName: product.name, quantity: Number(qty.toFixed(3)),
     unit: product.unit || 'piece', unitCost: Number(cost.toFixed(2)),
-    totalCost: Number((qty * cost).toFixed(2)), supplier: supplier.trim(),
+    totalCost, amountPaid: Number(paid.toFixed(2)), balanceDue: Number((totalCost - paid).toFixed(2)),
+    paymentStatus: paid >= totalCost ? 'paid' : paid > 0 ? 'part_paid' : 'unpaid',
+    supplier: supplier.trim(), supplierId: supplierRecord?.id || null,
     note: note.trim(), createdAt: now
   };
   const updatedProducts = products.map(item => item.id === productId
