@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getLocalBranchContext } from './branchContext';
+import { appendAuditEvent } from './auditLog';
 
 const EXPENSES_KEY = '@adwuma_track_expenses_v1';
 
@@ -38,6 +39,7 @@ export async function saveLocalExpense(expense) {
   };
   const updated = [saved, ...current];
   await AsyncStorage.setItem(EXPENSES_KEY, JSON.stringify(updated));
+  await appendAuditEvent({ action: 'expense_recorded', entityType: 'expense', entityId: saved.id, summary: 'Recorded ' + saved.category + ' expense: ' + saved.description, metadata: { amount: saved.amount, category: saved.category, paymentMethod: saved.paymentMethod }, occurredAt: saved.createdAt });
   return updated;
 }
 
