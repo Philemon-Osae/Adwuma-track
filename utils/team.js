@@ -19,3 +19,12 @@ export async function inviteBusinessMember({businessId,phone,role}) { const clie
 export async function updateBusinessMember({businessId,memberId,role,status}) { const client=requireSupabase(); const {error}=await client.rpc('manage_business_member',{p_business_id:businessId,p_member_id:memberId,p_role:role,p_status:status}); if(error) throw error; }
 export async function revokeBusinessInvitation(invitationId) { const client=requireSupabase(); const {error}=await client.rpc('revoke_business_invitation',{p_invitation_id:invitationId}); if(error) throw error; }
 export async function acceptPendingBusinessInvitations() { const client=requireSupabase(); const {data,error}=await client.rpc('accept_business_invitations'); if(error) throw error; return Number(data||0); }
+
+export async function updateMyDisplayName(fullName) {
+ const clean=String(fullName||'').trim();
+ if(clean.length<2) throw new Error('Enter your full name.');
+ const client=requireSupabase(),{data:auth,error:authError}=await client.auth.getUser();
+ if(authError) throw authError; if(!auth.user) throw new Error('Sign in first.');
+ const {error}=await client.from('profiles').update({full_name:clean}).eq('id',auth.user.id);
+ if(error) throw error; return clean;
+}
