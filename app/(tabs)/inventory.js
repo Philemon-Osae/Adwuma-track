@@ -71,7 +71,7 @@ export default function InventoryScreen() {
       const updated = await saveLocalProduct(product);
       setProducts(updated);
       setName(''); setSku(''); setUnit('piece'); setBuyingPrice(''); setSellingPrice(''); setQuantity('0'); setLowStock('5'); setShowForm(false);
-      Alert.alert('Product saved', 'The product is stored on this device. Supabase sync is not connected yet.');
+      Alert.alert('Product saved', 'The product is saved on this device. Sync inventory to cloud when you are online to back it up.');
     } catch {
       Alert.alert('Could not save product', 'Please try again.');
     } finally {
