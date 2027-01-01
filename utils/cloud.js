@@ -2,6 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { requireSupabase } from './supabase';
 import { getLocalProducts, INVENTORY_KEY } from './inventory';
 import { getLocalStockMovements, MOVEMENTS_KEY } from './stockMovements';
+import { getLocalSales, SALES_KEY } from './sales';
+import { getLocalCustomers } from './customers';
 
 export const ACTIVE_BUSINESS_KEY = '@adwuma_track_active_business_v1';
 
@@ -130,7 +132,9 @@ export async function syncLocalInventory() {
     new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime()
   );
   for (const original of ordered) {
-    if (original.cloudSynced) continue;
+    // Sales are uploaded through the sales workflow. Completing a cloud sale
+    // creates its own stock movement; uploading this local mirror would double-deduct stock.
+    if (original.type === 'sale' || original.cloudSynced) continue;
     const productId = productMap.get(original.productId);
     if (!productId) continue;
     const quantity = Math.abs(Number(original.quantityDelta || 0));
@@ -167,6 +171,200 @@ export async function syncLocalInventory() {
     if (!error) movementCount += 1;
   }
   return { productCount, movementCount, totalProducts: products.length, totalMovements: ordered.length, businessName: workspace.business.name };
+}
+
+
+async function persistLocalSalePatch(localId, patch) {
+  const current = await getLocalSales();
+  const updated = current.map(item => item.id === localId ? { ...item, ...patch } : item);
+  await AsyncStorage.setItem(SALES_KEY, JSON.stringify(updated));
+  return updated.find(item => item.id === localId);
+}
+
+async function ensureCloudCustomer(client, businessId, localSale, localCustomers) {
+  if (localSale.cloudCustomerId) return localSale.cloudCustomerId;
+  const localCustomer = localCustomers.find(item => item.id === localSale.customerId);
+  const name = String(localCustomer?.name || localSale.customerName || '').trim();
+  if (!name) throw new Error('Credit sale needs a customer name before it can sync.');
+  const phone = String(localCustomer?.phone || '').trim() || null;
+  if (phone) {
+    const { data, error } = await client.from('customers')
+      .select('id').eq('business_id', businessId).eq('phone', phone).limit(1);
+    if (error) throw error;
+    if (data?.[0]?.id) {
+      await persistLocalSalePatch(localSale.id, { cloudCustomerId: data[0].id });
+      return data[0].id;
+    }
+  }
+  const { data: sameName, error: nameError } = await client.from('customers')
+    .select('id').eq('business_id', businessId).eq('full_name', name).limit(1);
+  if (nameError) throw nameError;
+  if (sameName?.[0]?.id) {
+    await persistLocalSalePatch(localSale.id, { cloudCustomerId: sameName[0].id });
+    return sameName[0].id;
+  }
+  const { data, error } = await client.from('customers').insert({
+    business_id: businessId,
+    full_name: name,
+    phone,
+    notes: localCustomer?.note || null,
+  }).select('id').single();
+  if (error) throw error;
+  if (localCustomer) {
+    const customers = await getLocalCustomers();
+    const updated = customers.map(item => item.id === localCustomer.id
+      ? { ...item, cloudId: data.id, cloudBusinessId: businessId }
+      : item);
+    await AsyncStorage.setItem('@adwuma_track_customers_v1', JSON.stringify(updated));
+  }
+  await persistLocalSalePatch(localSale.id, { cloudCustomerId: data.id });
+  return data.id;
+}
+
+export async function syncLocalSales() {
+  const client = requireSupabase();
+  const user = await getSignedInUser();
+  if (!user) throw new Error('Sign in before syncing sales.');
+
+  // Ensure products and non-sale stock movements exist first. Sale movements
+  // are deliberately skipped here because the database creates them on completion.
+  const inventoryResult = await syncLocalInventory();
+  const workspace = await getCloudWorkspace();
+  if (!workspace.business || !workspace.branch) {
+    throw new Error('Create a cloud business and main branch before syncing sales.');
+  }
+  const localCustomers = await getLocalCustomers();
+  const localProducts = await getLocalProducts();
+  const productIds = new Map(localProducts.filter(item => item.cloudId && item.cloudBusinessId === workspace.business.id)
+    .map(item => [item.id, item.cloudId]));
+  const localSales = [...await getLocalSales()].sort((a, b) =>
+    new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime()
+  );
+  let syncedCount = 0;
+  let skippedCount = 0;
+
+  for (const original of localSales) {
+    if (original.cloudSynced) { skippedCount += 1; continue; }
+    if (!Array.isArray(original.items) || original.items.length === 0) {
+      throw new Error('A saved sale has no item lines and cannot be uploaded.');
+    }
+    let sale = original;
+    let idempotencyKey = sale.cloudIdempotencyKey;
+    if (!idempotencyKey) {
+      idempotencyKey = makeUuid();
+      sale = await persistLocalSalePatch(sale.id, { cloudIdempotencyKey: idempotencyKey });
+    }
+
+    let customerId = null;
+    if (sale.paymentMethod === 'Credit') {
+      customerId = await ensureCloudCustomer(client, workspace.business.id, sale, localCustomers);
+      sale = (await getLocalSales()).find(item => item.id === sale.id) || sale;
+    }
+
+    let cloudSaleId = sale.cloudSaleId;
+    let cloudStatus = null;
+    if (cloudSaleId) {
+      const { data, error } = await client.from('sales')
+        .select('id,status').eq('id', cloudSaleId).eq('business_id', workspace.business.id).maybeSingle();
+      if (error) throw error;
+      if (data) cloudStatus = data.status;
+    } else {
+      const { data, error } = await client.from('sales')
+        .select('id,status').eq('business_id', workspace.business.id)
+        .eq('idempotency_key', idempotencyKey).maybeSingle();
+      if (error) throw error;
+      if (data) { cloudSaleId = data.id; cloudStatus = data.status; }
+    }
+
+    if (!cloudSaleId) {
+      const { data, error } = await client.from('sales').insert({
+        business_id: workspace.business.id,
+        branch_id: workspace.branch.id,
+        customer_id: customerId,
+        created_by: user.id,
+        idempotency_key: idempotencyKey,
+        status: 'draft',
+        currency: 'GHS',
+        discount_amount: 0,
+        tax_amount: 0,
+        notes: sale.note || null,
+        client_created_at: sale.createdAt || null,
+        occurred_at: sale.createdAt || new Date().toISOString(),
+      }).select('id,status').single();
+      if (error) throw error;
+      cloudSaleId = data.id;
+      cloudStatus = data.status;
+    }
+    sale = await persistLocalSalePatch(sale.id, { cloudSaleId, cloudBusinessId: workspace.business.id });
+
+    if (cloudStatus !== 'completed') {
+      const itemIds = Array.isArray(sale.cloudItemIds) && sale.cloudItemIds.length === sale.items.length
+        ? sale.cloudItemIds
+        : sale.items.map(() => makeUuid());
+      if (!sale.cloudItemIds || sale.cloudItemIds.length !== sale.items.length) {
+        sale = await persistLocalSalePatch(sale.id, { cloudItemIds: itemIds });
+      }
+      for (let i = 0; i < sale.items.length; i += 1) {
+        const line = sale.items[i];
+        const productId = productIds.get(line.productId);
+        if (!productId) throw new Error('A product in this sale is not linked to the active cloud business. Sync stock and try again.');
+        const itemPayload = {
+          id: itemIds[i],
+          business_id: workspace.business.id,
+          sale_id: cloudSaleId,
+          product_id: productId,
+          product_unit_id: null,
+          quantity: Number(line.quantity),
+          unit_price: Number(line.unitPrice),
+          unit_cost: Number(line.unitCost || 0),
+          discount_amount: 0,
+        };
+        const { error } = await client.from('sale_items').insert(itemPayload);
+        if (error) {
+          if (error.code !== '23505') throw error;
+          const { data: existing, error: verifyError } = await client.from('sale_items')
+            .select('id').eq('id', itemPayload.id).eq('business_id', workspace.business.id)
+            .eq('sale_id', cloudSaleId).maybeSingle();
+          if (verifyError) throw verifyError;
+          if (!existing) throw error;
+        }
+      }
+
+      if (sale.paymentMethod !== 'Credit') {
+        let paymentKey = sale.cloudPaymentIdempotencyKey;
+        if (!paymentKey) {
+          paymentKey = makeUuid();
+          sale = await persistLocalSalePatch(sale.id, { cloudPaymentIdempotencyKey: paymentKey });
+        }
+        const method = sale.paymentMethod === 'MoMo' ? 'momo' : 'cash';
+        const { error } = await client.from('payments').insert({
+          business_id: workspace.business.id,
+          sale_id: cloudSaleId,
+          amount: Number(sale.total ?? sale.amount),
+          payment_method: method,
+          status: 'completed',
+          received_by: user.id,
+          idempotency_key: paymentKey,
+          paid_at: sale.createdAt || new Date().toISOString(),
+        });
+        if (error && error.code !== '23505') throw error;
+      }
+
+      const { error: completeError } = await client.from('sales')
+        .update({ status: 'completed' })
+        .eq('id', cloudSaleId).eq('business_id', workspace.business.id).eq('status', 'draft');
+      if (completeError) throw completeError;
+    }
+
+    await persistLocalSalePatch(sale.id, {
+      cloudSaleId,
+      cloudBusinessId: workspace.business.id,
+      cloudSynced: true,
+      syncStatus: 'synced',
+    });
+    syncedCount += 1;
+  }
+  return { syncedCount, skippedCount, totalSales: localSales.length, businessName: workspace.business.name, inventory: inventoryResult };
 }
 
 export async function checkSupabaseConnection() {
