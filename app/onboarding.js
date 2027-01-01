@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView,
+  ActivityIndicator, ImageBackground, KeyboardAvoidingView, Platform, Pressable, ScrollView,
   StyleSheet, Text, TextInput, View
 } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -77,9 +77,22 @@ export default function OnboardingScreen() {
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
-        <View style={styles.brandIcon}><Ionicons name="storefront" size={29} color="#FFFFFF" /></View>
-        <Text style={styles.brand}>LET'S SET UP YOUR BUSINESS</Text>
-        <Text style={styles.tagline}>A few details now. A clearer business picture every day.</Text>
+        <ImageBackground
+          source={require('../assets/images/ghana-market-adwuma.jpg')}
+          style={styles.hero}
+          imageStyle={styles.heroImage}
+          resizeMode="cover"
+          accessibilityLabel="A busy Ghanaian market with local traders and produce"
+        >
+          <View style={styles.heroOverlay}>
+            <View style={styles.heroBrand}>
+              <Ionicons name="storefront" size={17} color="#FFFFFF" />
+              <Text style={styles.heroBrandText}>ADWUMA TRACK</Text>
+            </View>
+            <Text style={styles.heroTitle}>Built for the way Ghana trades.</Text>
+            <Text style={styles.heroCopy}>Your business. Your money. Your growth.</Text>
+          </View>
+        </ImageBackground>
 
         <View style={styles.card}>
           <View style={styles.step}><Text style={styles.stepText}>STEP 1 OF 1</Text><View style={styles.progress}><View style={styles.progressFill} /></View></View>
@@ -121,9 +134,13 @@ export default function OnboardingScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#F3F8F4' },
   content: { flexGrow: 1, justifyContent: 'center', padding: 21, paddingTop: 38, paddingBottom: 30 },
-  brandIcon: { alignSelf: 'center', width: 57, height: 57, borderRadius: 18, backgroundColor: GREEN, alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
-  brand: { textAlign: 'center', color: DARK, fontSize: 15, fontWeight: '900', letterSpacing: 1 },
-  tagline: { textAlign: 'center', color: '#718078', fontSize: 11, lineHeight: 17, marginTop: 7, marginBottom: 22 },
+  hero: { height: 188, borderRadius: 18, overflow: 'hidden', marginBottom: 19, justifyContent: 'flex-end', backgroundColor: DARK },
+  heroImage: { borderRadius: 18 },
+  heroOverlay: { flex: 1, justifyContent: 'flex-end', padding: 17, backgroundColor: 'rgba(4, 28, 17, 0.42)' },
+  heroBrand: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 9 },
+  heroBrandText: { color: '#FFFFFF', fontSize: 10, fontWeight: '900', letterSpacing: 1.4 },
+  heroTitle: { color: '#FFFFFF', fontSize: 21, lineHeight: 27, fontWeight: '900', maxWidth: 260 },
+  heroCopy: { color: '#F1F8F2', fontSize: 11, marginTop: 6, fontWeight: '600' },
   card: { backgroundColor: '#FFFFFF', borderRadius: 21, borderWidth: 1, borderColor: '#E3ECE5', padding: 19 },
   step: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 17 },
   stepText: { color: GREEN, fontSize: 9, fontWeight: '900', letterSpacing: 1 },
