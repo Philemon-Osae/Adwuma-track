@@ -23,6 +23,8 @@ export default function ExpensesScreen() {
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [expenseQuery, setExpenseQuery] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('All');
 
   const load = useCallback(async () => setExpenses(await getLocalExpenses()), []);
   useFocusEffect(useCallback(() => { load(); }, [load]));
@@ -45,6 +47,12 @@ export default function ExpensesScreen() {
   const today = new Date().toDateString();
   const todayExpenses = expenses.filter(item => new Date(item.createdAt).toDateString() === today);
   const todayTotal = todayExpenses.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const filteredExpenses = expenses.filter(item => {
+    const query = expenseQuery.trim().toLowerCase();
+    const searchable = [item.description, item.category, item.paymentMethod, item.note].join(' ').toLowerCase();
+    return (categoryFilter === 'All' || item.category === categoryFilter) && (!query || searchable.includes(query));
+  });
+  const allTimeTotal = expenses.reduce((sum, item) => sum + Number(item.amount || 0), 0);
 
   const submit = async () => {
     const value = Number(amount);
@@ -91,8 +99,12 @@ export default function ExpensesScreen() {
           <Pressable disabled={saving} onPress={submit} style={[styles.saveButton, saving && { opacity: 0.6 }]}><Ionicons name="checkmark-circle-outline" size={19} color="#FFFFFF" /><Text style={styles.saveText}>{saving ? 'Saving...' : 'Save expense'}</Text></Pressable>
           <Text style={styles.hint}>Expenses are saved on this device first. Sync them to your active cloud business when you are online.</Text>
         </View>
-        <View style={styles.historyHeader}><Text style={styles.cardTitle}>Expense history</Text><Text style={styles.count}>{expenses.length} records</Text></View>
-        {expenses.length === 0 ? <View style={styles.empty}><Ionicons name="receipt-outline" size={25} color={GREEN} /><Text style={styles.emptyTitle}>No expenses recorded</Text><Text style={styles.emptyText}>Add costs such as rent, transport, electricity, wages or supplies.</Text></View> : expenses.map(item => (
+        <View style={styles.historyHeader}><View><Text style={styles.cardTitle}>Expense history</Text><Text style={styles.historyTotal}>All-time recorded · GH₵ {money(allTimeTotal)}</Text></View><Text style={styles.count}>{filteredExpenses.length} of {expenses.length}</Text></View>
+        {expenses.length > 0 && <>
+          <View style={styles.searchWrap}><Ionicons name="search-outline" size={17} color="#849188" /><TextInput value={expenseQuery} onChangeText={setExpenseQuery} placeholder="Search description, note or method" placeholderTextColor="#9AA69E" style={styles.searchInput} /><Pressable accessibilityRole="button" accessibilityLabel="Clear expense search" onPress={() => setExpenseQuery('')}><Ionicons name="close-circle" size={17} color="#9AA69E" /></Pressable></View>
+          <View style={styles.filterRow}>{['All', ...CATEGORIES].map(item => <Pressable key={item} onPress={() => setCategoryFilter(item)} style={[styles.filterChip, categoryFilter === item && styles.filterChipActive]}><Text style={[styles.filterText, categoryFilter === item && styles.filterTextActive]}>{item === 'All' ? 'All categories' : item}</Text></Pressable>)}</View>
+        </>}
+        {expenses.length === 0 ? <View style={styles.empty}><Ionicons name="receipt-outline" size={25} color={GREEN} /><Text style={styles.emptyTitle}>No expenses recorded</Text><Text style={styles.emptyText}>Add costs such as rent, transport, electricity, wages or supplies.</Text></View> : filteredExpenses.length === 0 ? <View style={styles.empty}><Ionicons name="search-outline" size={24} color={GREEN} /><Text style={styles.emptyTitle}>No matching expenses</Text><Text style={styles.emptyText}>Try another search or category.</Text><Pressable onPress={() => { setExpenseQuery(''); setCategoryFilter('All'); }} style={styles.clearFilters}><Text style={styles.clearFiltersText}>Clear filters</Text></Pressable></View> : filteredExpenses.map(item => (
           <View key={item.id} style={styles.expenseRow}>
             <View style={styles.expenseIcon}><Ionicons name="wallet-outline" size={18} color={GREEN} /></View>
             <View style={styles.expenseInfo}><Text style={styles.expenseName}>{item.description}</Text><Text style={styles.expenseMeta}>{item.category} · {item.paymentMethod} · {new Date(item.createdAt).toLocaleString()}</Text>{item.note ? <Text style={styles.expenseNote}>{item.note}</Text> : null}</View>
@@ -118,5 +130,6 @@ const styles = StyleSheet.create({
   saveButton: { backgroundColor: GREEN, borderRadius: 11, padding: 14, marginTop: 19, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 7 }, saveText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' }, hint: { color: '#718078', fontSize: 10, lineHeight: 15, textAlign: 'center', marginTop: 10 },
   historyHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 24, marginBottom: 12 }, count: { color: GREEN, fontSize: 11, fontWeight: '800' },
   empty: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E6EEE8', borderRadius: 14, padding: 23, alignItems: 'center' }, emptyTitle: { color: DARK, fontSize: 13, fontWeight: '800', marginTop: 9 }, emptyText: { color: '#849188', fontSize: 10, lineHeight: 15, textAlign: 'center', marginTop: 5 },
+  historyTotal: { color: '#849188', fontSize: 9, marginTop: 4 }, searchWrap: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E1EAE3', borderRadius: 12, paddingHorizontal: 12, marginBottom: 9 }, searchInput: { flex: 1, minHeight: 43, color: DARK, fontSize: 11 }, filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 12 }, filterChip: { paddingHorizontal: 11, paddingVertical: 8, borderRadius: 18, borderWidth: 1, borderColor: '#DCE8DF', backgroundColor: '#FFFFFF' }, filterChipActive: { backgroundColor: '#E8F5E9', borderColor: GREEN }, filterText: { color: '#68766E', fontSize: 9, fontWeight: '700' }, filterTextActive: { color: DARK }, clearFilters: { padding: 9, marginTop: 8 }, clearFiltersText: { color: GREEN, fontSize: 11, fontWeight: '800' },
   expenseRow: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E6EEE8', borderRadius: 13, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 8 }, expenseIcon: { width: 35, height: 35, borderRadius: 11, backgroundColor: '#E8F5E9', alignItems: 'center', justifyContent: 'center' }, expenseInfo: { flex: 1 }, expenseName: { color: DARK, fontSize: 11, fontWeight: '800' }, expenseMeta: { color: '#849188', fontSize: 9, marginTop: 4 }, expenseNote: { color: '#718078', fontSize: 9, marginTop: 3 }, expenseAmount: { color: DARK, fontSize: 11, fontWeight: '900' }
 });
