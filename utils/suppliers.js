@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getLocalBranchContext } from './branchContext';
 
 export const SUPPLIERS_KEY = '@adwuma_track_suppliers_v1';
 export const SUPPLIER_PAYMENTS_KEY = '@adwuma_track_supplier_payments_v1';
@@ -52,7 +53,8 @@ export async function recordLocalSupplierPayment({ supplierId, amount, method = 
     + payments.filter(p => p.supplierId === supplierId).reduce((sum,p) => sum + Number(p.amount || 0), 0);
   const due = Math.max(0, Number((totalPurchases - totalPaid).toFixed(2)));
   if (value > due + 0.001) throw new Error('Payment exceeds the outstanding supplier balance of GH₵ ' + due.toFixed(2) + '.');
-  const record = { id: 'supplier-payment-' + Date.now() + '-' + Math.random().toString(36).slice(2,7), supplierId, supplierName: supplier.name, amount: Number(value.toFixed(2)), method, note: String(note || '').trim(), createdAt: new Date().toISOString() };
+  const branchContext = await getLocalBranchContext();
+  const record = { ...branchContext, id: 'supplier-payment-' + Date.now() + '-' + Math.random().toString(36).slice(2,7), supplierId, supplierName: supplier.name, amount: Number(value.toFixed(2)), method, note: String(note || '').trim(), createdAt: new Date().toISOString() };
   const updated = [record, ...payments];
   await AsyncStorage.setItem(SUPPLIER_PAYMENTS_KEY, JSON.stringify(updated));
   return { payment: record, payments: updated };
