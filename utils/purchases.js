@@ -66,8 +66,8 @@ export async function recordLocalPurchase({ productId, quantity, unitCost, suppl
   };
 
   await AsyncStorage.setItem(INVENTORY_KEY, JSON.stringify(updatedProducts));
-  await setBranchStockQuantity(productId, branchContext.branchId, after);
   try {
+    await setBranchStockQuantity(productId, branchContext.branchId, after);
     await AsyncStorage.setItem(PURCHASES_KEY, JSON.stringify([purchase, ...purchases]));
     await AsyncStorage.setItem(MOVEMENTS_KEY, JSON.stringify([movement, ...movements]));
   } catch (error) {
