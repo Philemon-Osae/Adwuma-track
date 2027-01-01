@@ -10,6 +10,35 @@ import { getLocalSuppliers, getLocalSupplierPayments, updateLocalSupplierPatch, 
 import { getLocalPurchases, updateLocalPurchasePatch } from './purchases';
 
 export const ACTIVE_BUSINESS_KEY = '@adwuma_track_active_business_v1';
+const LOCAL_WORKSPACE_KEYS = [
+  INVENTORY_KEY, MOVEMENTS_KEY, SALES_KEY,
+  '@adwuma_track_expenses_v1',
+  '@adwuma_track_debt_payments_v1',
+  '@adwuma_track_customers_v1',
+  '@adwuma_track_suppliers_v1',
+  '@adwuma_track_supplier_payments_v1',
+  '@adwuma_track_purchases_v1',
+  '@adwuma_track_business_profile_v1',
+];
+const LOCAL_WORKSPACE_SNAPSHOT_PREFIX = '@adwuma_track_workspace_snapshot_v1:';
+
+async function readLocalWorkspaceSnapshot() {
+  const entries = await AsyncStorage.multiGet(LOCAL_WORKSPACE_KEYS);
+  return Object.fromEntries(entries.map(([key, value]) => [key, value]));
+}
+
+async function writeLocalWorkspaceSnapshot(workspaceId, snapshot) {
+  await AsyncStorage.setItem(LOCAL_WORKSPACE_SNAPSHOT_PREFIX + workspaceId, JSON.stringify(snapshot));
+}
+
+async function restoreLocalWorkspaceSnapshot(snapshot) {
+  const values = snapshot || {};
+  const writes = LOCAL_WORKSPACE_KEYS.map(key => [key, values[key] ?? null]);
+  const present = writes.filter(([, value]) => value !== null);
+  const absent = writes.filter(([, value]) => value === null).map(([key]) => key);
+  if (present.length) await AsyncStorage.multiSet(present);
+  if (absent.length) await AsyncStorage.multiRemove(absent);
+}
 
 export async function getSignedInUser() {
   const client = requireSupabase();
@@ -36,6 +65,27 @@ export async function getActiveBusinessId() {
 
 export async function setActiveBusinessId(id) {
   if (!id) throw new Error('Choose a business first.');
+  const previousId = await AsyncStorage.getItem(ACTIVE_BUSINESS_KEY);
+  if (previousId === id) return;
+
+  const currentSnapshot = await readLocalWorkspaceSnapshot();
+  const targetRaw = await AsyncStorage.getItem(LOCAL_WORKSPACE_SNAPSHOT_PREFIX + id);
+  const targetSnapshot = targetRaw ? JSON.parse(targetRaw) : null;
+
+  // First cloud connection adopts existing offline records into that business.
+  // Later switches save the outgoing workspace and load only the selected business.
+  if (previousId) {
+    await writeLocalWorkspaceSnapshot(previousId, currentSnapshot);
+  } else if (!targetSnapshot) {
+    await writeLocalWorkspaceSnapshot(id, currentSnapshot);
+  }
+
+  if (targetSnapshot) {
+    await restoreLocalWorkspaceSnapshot(targetSnapshot);
+  } else if (previousId) {
+    await restoreLocalWorkspaceSnapshot(null);
+  }
+
   await AsyncStorage.setItem(ACTIVE_BUSINESS_KEY, id);
 }
 
