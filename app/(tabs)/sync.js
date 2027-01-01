@@ -82,9 +82,9 @@ export default function SyncCenterScreen() {
       }
       setLastResult({ success: true, completed });
       await refresh();
-      Alert.alert('Sync complete', 'All six sync stages finished for ' + (businessName || 'your cloud business') + '.');
+      Alert.alert('Sync complete', 'All seven sync stages finished for ' + (businessName || 'your cloud business') + '.');
     } catch (error) {
-      setLastResult({ success: false, completed });
+      setLastResult({ success: false, completed, error: error.message || 'A sync stage failed.' });
       await refresh();
       Alert.alert('Sync stopped', (completed.length ? completed.length + ' stage(s) completed. ' : '') + (error.message || 'A sync stage failed. Retry after checking your connection.'));
     } finally {
@@ -113,7 +113,7 @@ export default function SyncCenterScreen() {
     } catch (error) {
       await refresh();
       Alert.alert('Restore stopped', error.message || 'Cloud records could not be restored.');
-      setLastResult({ success: false, action: 'restore', completed: [] });
+      setLastResult({ success: false, action: 'restore', completed: [], error: error.message || 'Cloud restore could not be completed.' });
     } finally {
       setStage('');
       setRestoring(false);
@@ -144,7 +144,7 @@ export default function SyncCenterScreen() {
         </View>
         <View style={[styles.dot, cloudReady ? styles.dotOn : styles.dotOff]} />
       </View>
-      {!cloudReady && <Pressable style={styles.profileButton} onPress={() => router.push('/(tabs)/profile')}><Text style={styles.profileButtonText}>Open business profile</Text><Ionicons name="arrow-forward" size={15} color={DARK} /></Pressable>}
+      {!cloudReady && <Pressable style={styles.profileButton} accessibilityRole="button" onPress={() => router.push('/(tabs)/profile')}><Text style={styles.profileButtonText}>Open business profile</Text><Ionicons name="arrow-forward" size={15} color={DARK} /></Pressable>}
     </View>
 
     <View style={styles.totalCard}>
@@ -152,7 +152,7 @@ export default function SyncCenterScreen() {
       <Ionicons name="cloud-upload-outline" size={34} color="#C4E8D1" />
     </View>
 
-    <View style={styles.sectionRow}><Text style={styles.sectionTitle}>Sync breakdown</Text><Pressable onPress={refresh} disabled={loading}><Ionicons name="refresh-outline" size={19} color={GREEN} /></Pressable></View>
+    <View style={styles.sectionRow}><Text style={styles.sectionTitle}>Sync breakdown</Text><Pressable onPress={refresh} disabled={loading} accessibilityRole="button" accessibilityLabel="Refresh sync status"><Ionicons name="refresh-outline" size={19} color={GREEN} /></Pressable></View>
     {rows.map(item => <Pressable key={item.key} style={styles.row} onPress={() => router.push(item.route)}>
       <View style={styles.rowIcon}><Ionicons name={item.icon} size={20} color={GREEN} /></View>
       <View style={{ flex: 1 }}><Text style={styles.rowTitle}>{item.label}</Text><Text style={styles.rowDetail}>{item.detail}</Text></View>
@@ -169,7 +169,7 @@ export default function SyncCenterScreen() {
       <Text style={styles.restoreButtonText}>{restoring ? 'Restoring…' : 'Restore cloud data to this phone'}</Text>
     </Pressable>
     {(syncing || restoring) && <View style={styles.progress}><Ionicons name="time-outline" size={15} color={GREEN} /><Text style={styles.progressText}>Current stage: {stage}</Text></View>}
-    {lastResult && <View style={styles.result}><Ionicons name={lastResult.success ? 'checkmark-circle' : 'alert-circle'} size={18} color={lastResult.success ? GREEN : '#A36B13'} /><View style={{ flex: 1 }}><Text style={styles.resultTitle}>{lastResult.action === 'restore' ? (lastResult.success ? 'Cloud restore completed' : 'Restore paused safely') : (lastResult.success ? 'All stages completed' : 'Sync paused safely')}</Text><Text style={styles.resultText}>{lastResult.completed.length} stage(s) completed. You can retry; completed records use sync identifiers to prevent duplicate uploads.</Text></View></View>}
+    {lastResult && <View style={styles.result}><Ionicons name={lastResult.success ? 'checkmark-circle' : 'alert-circle'} size={18} color={lastResult.success ? GREEN : '#A36B13'} /><View style={{ flex: 1 }}><Text style={styles.resultTitle}>{lastResult.action === 'restore' ? (lastResult.success ? 'Cloud restore completed' : 'Restore paused safely') : (lastResult.success ? 'All stages completed' : 'Sync paused safely')}</Text><Text style={styles.resultText}>{lastResult.error ? lastResult.error + ' ' : ''}{lastResult.completed.length} stage(s) completed. You can retry; completed records use sync identifiers to prevent duplicate uploads.</Text></View></View>}
     <View style={styles.notice}><Ionicons name="information-circle-outline" size={17} color="#8A6518" /><Text style={styles.noticeText}>Automatic retry runs when internet returns and when you reopen the app, provided you are signed in and have an active cloud business. Sync Center can also run it manually. It runs inventory, suppliers, customers, sales, expenses, repayments and activity log in dependency order. If a stage fails, later stages are skipped and pending records are retried later. Automatic retry requires the app to be running or reopened; it is not a guaranteed background job while the app is closed. Keep the app installed and do not clear its data until a verified backup exists.</Text></View>
   </ScrollView>;
 }
