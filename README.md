@@ -187,14 +187,14 @@ The dashboard includes **Acceptance testing**, a manual checklist for the first-
 
 ## iOS and Android testing with Expo Go
 
-Adwuma Track is being developed for **both Android and iOS** using React Native and Expo. The project is configured for Expo SDK 54 and uses Expo Go for the initial device-testing workflow wherever the feature is supported by the installed Expo Go client.
+Adwuma Track is being developed for **both Android and iOS** using React Native and Expo. The project is being upgraded to Expo SDK 58 to match the installed Expo Go client. SDK 58 uses React Native 0.88 and React 19.3. The dependency installation and device checks are still required before this upgrade can be considered verified.
 
 ### Test on a physical phone
 
 1. Install **Expo Go** from Google Play on Android or the Apple App Store on iPhone.
-2. On the development computer, install dependencies with `npm install` and start the project with `npx expo start` (or `npm start`).
+2. On the development computer, use Node.js 22.13 or newer, install dependencies with `npm install`, align Expo packages with `npx expo install --fix`, run `npx expo-doctor`, then start the project with `npm run start:tunnel`.
 3. Connect the phone and development computer to the same Wi-Fi network, then scan the QR code shown by Expo. On Android, scan it from Expo Go; on iPhone, use the Camera app or Expo Go QR scanner.
-4. If the connection cannot be established over the local network, try `npx expo start --tunnel`.
+4. The tunnel command is also available as `npx expo start --tunnel`.
 5. Test the same journeys separately on an Android device and an iPhone. Record platform-specific issues in the Acceptance testing screen/issues list.
 
 The `npm run android` and `npm run ios` scripts ask Expo to open the project on the respective platform when that platform's simulator/tooling is available. A physical iPhone can still load the QR code from Expo Go without a Mac-based iOS build for ordinary Expo Go-compatible testing.
