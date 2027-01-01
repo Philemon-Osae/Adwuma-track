@@ -38,8 +38,9 @@ export default function ProfileScreen() {
   }, []);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
-  const field = (key, placeholder, keyboardType = 'default') => <TextInput value={form[key]} onChangeText={value => setForm(current => ({ ...current, [key]: value }))} placeholder={placeholder} keyboardType={keyboardType} autoCapitalize={key === 'email' ? 'none' : 'sentences'} style={styles.input} />;
+  const field = (key, placeholder, keyboardType = 'default') => <TextInput value={form[key]} onChangeText={value => { setForm(current => ({ ...current, [key]: value })); setSaved(false); }} placeholder={placeholder} keyboardType={keyboardType} autoCapitalize={key === 'email' ? 'none' : 'sentences'} autoCorrect={key !== 'email'} accessibilityLabel={placeholder} returnKeyType="next" style={styles.input} />;
   async function submit() {
+    if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) return Alert.alert('Check email address', 'Enter a valid email address or leave the optional field blank.');
     setSaving(true);
     try {
       const profile = await saveBusinessProfile(form);
@@ -86,6 +87,7 @@ export default function ProfileScreen() {
       <Text style={styles.label}>BUSINESS TYPE</Text>{field('type', 'e.g. Provision shop, pharmacy, fashion')}
       <Text style={styles.label}>BUSINESS LOCATION</Text>{field('location', 'Town, area or shop location')}
       <Text style={styles.section}>Owner contact details</Text>
+      <Text style={styles.helper}>These details help identify the business owner and provide contact information on your local profile.</Text>
       <Text style={styles.label}>OWNER / CONTACT PERSON</Text>{field('ownerName', 'Full name')}
       <Text style={styles.label}>PHONE NUMBER</Text>{field('phone', 'e.g. 024 000 0000', 'phone-pad')}
       <Text style={styles.label}>EMAIL (OPTIONAL)</Text>{field('email', 'name@example.com', 'email-address')}
@@ -108,7 +110,7 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   page:{flex:1,backgroundColor:'#F7FAF7'},content:{padding:19,paddingBottom:36},eyebrow:{color:GREEN,fontSize:10,fontWeight:'800',letterSpacing:1},title:{color:DARK,fontSize:24,fontWeight:'800',marginTop:5},subtitle:{color:'#718078',fontSize:12,lineHeight:18,marginTop:5},
   hero:{backgroundColor:DARK,borderRadius:16,padding:15,marginTop:18,flexDirection:'row',alignItems:'center',gap:10},heroIcon:{width:43,height:43,borderRadius:13,backgroundColor:'#167A49',alignItems:'center',justifyContent:'center'},heroTitle:{color:'#FFFFFF',fontSize:14,fontWeight:'800'},heroSub:{color:'#C4E8D1',fontSize:10,marginTop:4},currencyPill:{backgroundColor:'#FFFFFF',borderRadius:8,paddingHorizontal:8,paddingVertical:6},currencyText:{color:DARK,fontSize:9,fontWeight:'900'},
-  form:{backgroundColor:'#FFFFFF',borderRadius:16,padding:15,marginTop:14,borderWidth:1,borderColor:'#E6EEE8'},section:{color:DARK,fontSize:14,fontWeight:'800',marginTop:17,marginBottom:4},label:{color:'#68766E',fontSize:9,fontWeight:'800',marginTop:13,marginBottom:6},input:{borderWidth:1,borderColor:'#DCE8DF',borderRadius:10,padding:12,color:DARK,fontSize:12},currencyCard:{flexDirection:'row',alignItems:'center',gap:10,backgroundColor:'#F3F8F4',padding:12,borderRadius:11,marginTop:8},currencyTitle:{color:DARK,fontSize:12,fontWeight:'800'},currencySub:{color:'#718078',fontSize:10,marginTop:3},
+  form:{backgroundColor:'#FFFFFF',borderRadius:16,padding:15,marginTop:14,borderWidth:1,borderColor:'#E6EEE8'},section:{color:DARK,fontSize:14,fontWeight:'800',marginTop:17,marginBottom:4},helper:{color:'#829087',fontSize:10,lineHeight:15,marginTop:3},label:{color:'#68766E',fontSize:9,fontWeight:'800',marginTop:13,marginBottom:6},input:{borderWidth:1,borderColor:'#DCE8DF',borderRadius:10,padding:12,color:DARK,fontSize:12},currencyCard:{flexDirection:'row',alignItems:'center',gap:10,backgroundColor:'#F3F8F4',padding:12,borderRadius:11,marginTop:8},currencyTitle:{color:DARK,fontSize:12,fontWeight:'800'},currencySub:{color:'#718078',fontSize:10,marginTop:3},
   saveButton:{backgroundColor:GREEN,borderRadius:12,padding:14,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:8,marginTop:20},saveText:{color:'#FFFFFF',fontSize:12,fontWeight:'800'},savedNote:{color:'#718078',fontSize:10,textAlign:'center',marginTop:10},
   cloudCard:{backgroundColor:'#FFFFFF',borderRadius:16,padding:15,marginTop:14,borderWidth:1,borderColor:'#DDEBE1'},cloudHeading:{flexDirection:'row',alignItems:'center',gap:8},cloudTitle:{fontSize:14,fontWeight:'800',color:DARK},cloudText:{fontSize:11,color:'#53645A',lineHeight:17,marginTop:10},cloudButton:{backgroundColor:GREEN,borderRadius:10,padding:12,alignItems:'center',marginTop:12},cloudButtonText:{color:'#FFFFFF',fontSize:11,fontWeight:'800'},cloudHint:{fontSize:10,color:'#77867D',marginTop:8,lineHeight:15},choice:{padding:10,borderWidth:1,borderColor:'#E2EBE4',borderRadius:9,marginTop:6},choiceActive:{backgroundColor:'#E8F5E9',borderColor:GREEN},choiceText:{fontSize:11,color:DARK,fontWeight:'700'},
   notice:{flexDirection:'row',gap:7,backgroundColor:'#FFF7E6',borderRadius:12,padding:12,marginTop:14,alignItems:'flex-start'},noticeText:{color:'#7D642D',fontSize:10,lineHeight:16,flex:1}
