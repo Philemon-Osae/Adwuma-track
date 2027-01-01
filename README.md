@@ -40,7 +40,7 @@ Ghana Cedi (GH₵)
 
 ## Development Status
 
-Frontend foundation and local business modules are in place. Phone authentication, cloud business linking, manual inventory backup, sales sync, customer directory sync, debtor repayment sync and expense sync workflows are implemented; live device verification is still pending.
+Frontend foundation and local business modules are in place. Phone authentication, cloud business linking, local-first business modules, manual Sync Center controls and event-driven automatic cloud retry are implemented; live device verification is still pending.
 
 ## Project Goal
 
