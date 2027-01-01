@@ -1,5 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { refreshLowStockReminder } from './lowStockNotifications';
+import { getLocalBranchContext } from './branchContext';
+
+function getBranchFields(record) { return { businessId: record.businessId || null, branchId: record.branchId || null }; }
 
 export const SALES_KEY = '@adwuma_track_sales_v1';
 const INVENTORY_KEY = '@adwuma_track_inventory_v1';
@@ -30,6 +33,7 @@ export async function recordSaleWithStock(sale) {
   const sales = salesRaw ? JSON.parse(salesRaw) : [];
   const products = inventoryRaw ? JSON.parse(inventoryRaw) : [];
   const movements = movementsRaw ? JSON.parse(movementsRaw) : [];
+  const branchContext = await getLocalBranchContext();
   const required = new Map();
 
   for (const line of sale.items || []) {
@@ -47,6 +51,7 @@ export async function recordSaleWithStock(sale) {
   }
 
   const costedSale = {
+    ...branchContext,
     ...sale,
     items: (sale.items || []).map(line => {
       const product = products.find(item => item.id === line.productId);
@@ -62,6 +67,7 @@ export async function recordSaleWithStock(sale) {
     const after = Number((before - qty).toFixed(3));
     movementRows.push({
       id: `sale-${sale.id}-${product.id}`,
+      ...branchContext,
       productId: product.id,
       productName: product.name,
       type: 'sale',
@@ -120,6 +126,7 @@ export async function recordSaleReturn(saleId, lineIndex, quantity, reason = '')
   const after = Number((before + qty).toFixed(3));
   const refundAmount = Number((qty * Number(line.unitPrice || 0)).toFixed(2));
   const record = {
+    ...getBranchFields(sale),
     id: 'return-' + sale.id + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
     lineIndex: Number(lineIndex), productId: line.productId, productName: line.productName || product.name,
     quantity: qty, unitPrice: Number(line.unitPrice || 0), refundAmount,
@@ -131,7 +138,7 @@ export async function recordSaleReturn(saleId, lineIndex, quantity, reason = '')
     ? { ...item, returns: [...(item.returns || []), record], returnSyncStatus: 'pending' } : item);
   const updatedProducts = products.map(item => item.id === product.id ? { ...item, quantity: after, updatedAt: record.createdAt } : item);
   const movement = {
-    id: record.id, productId: product.id, productName: product.name, type: 'sale_return',
+    id: record.id, ...getBranchFields(record), productId: product.id, productName: product.name, type: 'sale_return',
     quantityDelta: qty, quantityBefore: before, quantityAfter: after,
     note: reason ? 'Sales return · ' + reason : 'Sales return', sourceId: sale.id, createdAt: record.createdAt
   };
