@@ -172,14 +172,26 @@ export async function createBusinessForCurrentUser(input) {
   if (!user) throw new Error('Sign in before creating a business.');
   const name = String(input?.name || '').trim();
   if (name.length < 2) throw new Error('Enter a business name with at least 2 characters.');
-  const { data, error } = await client.from('businesses').insert({
-    owner_id: user.id,
-    name,
-    business_type: String(input?.type || '').trim() || null,
-    currency: 'GHS',
-    timezone: 'Africa/Accra',
-  }).select('id, name, business_type, currency, timezone, plan, owner_id, created_at').single();
-  if (error) throw error;
+  // Reuse an owner-created business with the same name if a previous request
+  // succeeded at the database but the phone lost the response before completion.
+  const { data: existing, error: lookupError } = await client.from('businesses')
+    .select('id, name, business_type, currency, timezone, plan, owner_id, created_at')
+    .eq('owner_id', user.id).eq('name', name)
+    .order('created_at', { ascending: true }).limit(1).maybeSingle();
+  if (lookupError) throw lookupError;
+
+  let data = existing;
+  if (!data) {
+    const { data: created, error } = await client.from('businesses').insert({
+      owner_id: user.id,
+      name,
+      business_type: String(input?.type || '').trim() || null,
+      currency: 'GHS',
+      timezone: 'Africa/Accra',
+    }).select('id, name, business_type, currency, timezone, plan, owner_id, created_at').single();
+    if (error) throw error;
+    data = created;
+  }
 
   // Verify the database bootstrap completed before treating onboarding as done.
   const [{ data: membership, error: memberError }, { data: mainBranch, error: branchError }] = await Promise.all([
