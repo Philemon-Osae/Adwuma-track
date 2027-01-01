@@ -4,6 +4,7 @@ import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { getLocalSales } from '../../utils/sales';
 import { getLocalDebtPayments, getDebtorBalances, recordDebtPayment } from '../../utils/debts';
+import { syncLocalDebtPayments } from '../../utils/cloud';
 
 const GREEN = '#00A651';
 const DARK = '#0A4D2E';
@@ -19,6 +20,7 @@ export default function DebtorsScreen() {
   const [method, setMethod] = useState('Cash');
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
+  const [syncing, setSyncing] = useState(false);
 
   const refresh = useCallback(async () => {
     const [sales, savedPayments] = await Promise.all([getLocalSales(), getLocalDebtPayments()]);
@@ -28,6 +30,20 @@ export default function DebtorsScreen() {
 
   useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
 
+  async function syncRepayments() {
+    setSyncing(true);
+    try {
+      const result = await syncLocalDebtPayments();
+      await refresh();
+      Alert.alert('Repayments synced', `${result.syncedCount} repayment(s) synced to ${result.businessName}.`);
+    } catch (error) {
+      Alert.alert('Repayment sync failed', error.message || 'Check your connection and try again.');
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+  const pendingPayments = payments.filter(item => !item.cloudSynced).length;
   const totalOwed = debtors.reduce((sum, debtor) => sum + debtor.balance, 0);
   const totalCollected = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
 
@@ -62,6 +78,10 @@ export default function DebtorsScreen() {
       <Text style={styles.eyebrow}>CREDIT MANAGEMENT</Text>
       <Text style={styles.title}>Customer debts</Text>
       <Text style={styles.subtitle}>Track outstanding balances and record partial or full repayments.</Text>
+      <Pressable disabled={syncing} style={[styles.syncButton, syncing && { opacity: 0.6 }]} onPress={syncRepayments}>
+        <Ionicons name="cloud-upload-outline" size={17} color="#FFFFFF" />
+        <Text style={styles.syncButtonText}>{syncing ? 'Syncing repayments…' : `Sync repayments to cloud · ${pendingPayments} pending`}</Text>
+      </Pressable>
 
       <View style={styles.summary}>
         <Text style={styles.summaryLabel}>Total outstanding</Text>
@@ -139,7 +159,7 @@ export default function DebtorsScreen() {
       ))}
       <View style={styles.notice}>
         <Ionicons name="information-circle-outline" size={17} color="#8A6518" />
-        <Text style={styles.noticeText}>Balances are calculated from credit sales minus repayments saved on this device. Repayments are recorded locally and are not yet synced to Supabase.</Text>
+        <Text style={styles.noticeText}>Repayments are saved on this device first. Use Sync repayments to cloud when online; each repayment is allocated to the customer’s oldest outstanding cloud sales and protected against duplicate uploads.</Text>
       </View>
     </ScrollView>
   );
@@ -151,6 +171,8 @@ const styles = StyleSheet.create({
   eyebrow: { color: GREEN, fontSize: 10, fontWeight: '800', letterSpacing: 1 },
   title: { color: DARK, fontSize: 24, fontWeight: '800', marginTop: 5 },
   subtitle: { color: '#718078', fontSize: 12, marginTop: 5, lineHeight: 18 },
+  syncButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: GREEN, borderRadius: 11, paddingVertical: 12, paddingHorizontal: 13, marginTop: 15 },
+  syncButtonText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
   summary: { backgroundColor: DARK, borderRadius: 17, padding: 18, marginTop: 20, marginBottom: 24 },
   summaryLabel: { color: '#C4E8D1', fontSize: 11, fontWeight: '600' },
   summaryValue: { color: '#FFFFFF', fontSize: 26, fontWeight: '800', marginTop: 7 },
