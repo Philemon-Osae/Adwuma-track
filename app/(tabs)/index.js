@@ -33,11 +33,15 @@ export default function HomeScreen() {
   }, []));
   const today = new Date().toDateString();
   const todaysSales = sales.filter(sale => new Date(sale.createdAt).toDateString() === today);
-  const todayTotal = todaysSales.reduce((sum, sale) => sum + Number(sale.total ?? sale.amount ?? 0), 0);
+  const todayTotal = todaysSales.reduce((sum, sale) => sum + Number(sale.total ?? sale.amount ?? 0) - (sale.returns || []).reduce((returned, item) => returned + Number(item.refundAmount || 0), 0), 0);
   const outstandingTotal = getDebtorBalances(sales, debtPayments).reduce((sum, debtor) => sum + debtor.balance, 0);
   const todayExpenses = expenses.filter(item => new Date(item.createdAt).toDateString() === today);
   const expenseTotal = todayExpenses.reduce((sum, item) => sum + Number(item.amount || 0), 0);
-  const todayCostOfGoods = todaysSales.reduce((sum, sale) => sum + (sale.items || []).reduce((lineSum, line) => lineSum + Number(line.costTotal ?? (Number(line.quantity || 0) * Number(line.unitCost || 0))), 0), 0);
+  const todayCostOfGoods = todaysSales.reduce((sum, sale) => {
+    const soldCost = (sale.items || []).reduce((lineSum, line) => lineSum + Number(line.costTotal ?? (Number(line.quantity || 0) * Number(line.unitCost || 0))), 0);
+    const returnedCost = (sale.returns || []).reduce((sumReturned, item) => sumReturned + Number(item.quantity || 0) * Number(sale.items?.[Number(item.lineIndex)]?.unitCost || 0), 0);
+    return sum + Math.max(0, soldCost - returnedCost);
+  }, 0);
   const estimatedProfit = todayTotal - todayCostOfGoods - expenseTotal;
   const lowStock = products.filter(p => Number(p.quantity || 0) <= Number(p.lowStockThreshold || 0)).length;
   return <ScrollView style={styles.page} contentContainerStyle={styles.content}>
@@ -50,7 +54,7 @@ export default function HomeScreen() {
     <View style={styles.metrics}>
       <Metric label="Sales" value={`GH₵ ${money(todayTotal)}`} note={`${todaysSales.length} transactions`} icon="trending-up-outline" />
       <Metric label="Expenses" value={`GH₵ ${money(expenseTotal)}`} note={`${todayExpenses.length} records today`} icon="wallet-outline" />
-      <Metric label="Estimated profit" value={`GH₵ ${money(estimatedProfit)}`} note="Sales − product cost − expenses" icon="analytics-outline" />
+      <Metric label="Estimated profit" value={`GH₵ ${money(estimatedProfit)}`} note="Net sales − returned stock cost − expenses" icon="analytics-outline" />
       <Metric label="Outstanding debts" value={`GH₵ ${money(outstandingTotal)}`} note="Credit sales less repayments" icon="people-outline" />
       <Metric label="Low-stock products" value={String(lowStock)} note={`${products.length} products recorded`} icon="cube-outline" />
     </View>
