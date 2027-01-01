@@ -9,6 +9,8 @@ import { appendAuditEvent } from './auditLog';
 export async function recordLocalBranchTransfer({ productId, quantity, destinationBranchId, destinationBranchName = '', note = '' }) {
   const qty = Number(quantity);
   if (!Number.isFinite(qty) || qty <= 0) throw new Error('Transfer quantity must be greater than zero.');
+  if (Math.abs(qty * 1000 - Math.round(qty * 1000)) > 1e-8) throw new Error('Transfer quantity can have up to 3 decimal places.');
+  const normalizedNote = String(note || '').trim().slice(0, 240);
   const context = await getLocalBranchContext();
   if (!context.businessId || !context.branchId) throw new Error('Connect a cloud business and select a source branch before transferring stock.');
   if (!destinationBranchId || destinationBranchId === context.branchId) throw new Error('Choose a different destination branch.');
@@ -23,9 +25,9 @@ export async function recordLocalBranchTransfer({ productId, quantity, destinati
   const destinationAfter = Number((destinationBefore + qty).toFixed(3));
   const now = new Date().toISOString();
   const transferId = 'transfer-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
-  const common = { productId, productName: product.name, quantity: qty, transferId, businessId: context.businessId, note: String(note || '').trim(), createdAt: now };
-  const outgoing = { ...common, id: transferId + '-out', branchId: context.branchId, type: 'transfer_out', quantityDelta: -qty, quantityBefore: sourceBefore, quantityAfter: sourceAfter, note: 'Transfer to ' + (destinationBranchName || 'another branch') + (note ? ' · ' + note.trim() : '') };
-  const incoming = { ...common, id: transferId + '-in', branchId: destinationBranchId, type: 'transfer_in', quantityDelta: qty, quantityBefore: destinationBefore, quantityAfter: destinationAfter, note: 'Transfer from source branch' + (note ? ' · ' + note.trim() : '') };
+  const common = { productId, productName: product.name, quantity: qty, transferId, businessId: context.businessId, note: normalizedNote, createdAt: now };
+  const outgoing = { ...common, id: transferId + '-out', branchId: context.branchId, type: 'transfer_out', quantityDelta: -qty, quantityBefore: sourceBefore, quantityAfter: sourceAfter, note: 'Transfer to ' + (destinationBranchName || 'another branch') + (normalizedNote ? ' · ' + normalizedNote : '') };
+  const incoming = { ...common, id: transferId + '-in', branchId: destinationBranchId, type: 'transfer_in', quantityDelta: qty, quantityBefore: destinationBefore, quantityAfter: destinationAfter, note: 'Transfer from source branch' + (normalizedNote ? ' · ' + normalizedNote : '') };
   const movements = await getLocalStockMovements();
   await setBranchStockQuantities([
     { productId, branchId: context.branchId, quantity: sourceAfter },
