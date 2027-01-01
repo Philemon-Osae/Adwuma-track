@@ -1,8 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
-import { getLocalProducts } from './inventory';
-
+const INVENTORY_KEY = '@adwuma_track_inventory_v1';
 const ENABLED_KEY = '@adwuma_track_low_stock_alerts_enabled_v1';
 const REMINDER_ID_KEY = '@adwuma_track_low_stock_reminder_id_v1';
 const CHANNEL_ID = 'stock-alerts';
@@ -50,7 +49,13 @@ export async function enableLowStockAlerts() {
 export async function refreshLowStockReminder() {
   if (!(await areLowStockAlertsEnabled())) return { scheduled: false, reason: 'Alerts are disabled.' };
 
-  const products = await getLocalProducts();
+  let products = [];
+  try {
+    const raw = await AsyncStorage.getItem(INVENTORY_KEY);
+    products = raw ? JSON.parse(raw) : [];
+  } catch {
+    products = [];
+  }
   const lowProducts = products.filter(product =>
     Number(product.quantity || 0) <= Number(product.lowStockThreshold || 0)
   );
