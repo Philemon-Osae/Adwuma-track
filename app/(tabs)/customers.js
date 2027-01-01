@@ -24,7 +24,7 @@ export default function CustomersScreen() {
     try {
       const result = await syncLocalCustomers();
       await refresh();
-      Alert.alert('Customer sync complete', `${result.syncedCount} customer(s) synced to ${result.businessName}.${result.matchedCount ? `\\n${result.matchedCount} existing cloud customer(s) matched by phone.` : ''}`);
+      Alert.alert('Customer sync complete', `${result.syncedCount} customer(s) synced to ${result.businessName}.${result.matchedCount ? `\n${result.matchedCount} existing cloud customer(s) matched by phone.` : ''}`);
     } catch (error) {
       Alert.alert('Customer sync failed', error.message || 'Please try again.');
     } finally { setSyncing(false); }
