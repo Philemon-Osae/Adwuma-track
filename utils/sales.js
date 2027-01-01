@@ -94,3 +94,57 @@ export async function recordSaleWithStock(sale) {
   await refreshLowStockReminder().catch(() => {});
   return { sales: updatedSales, products: updatedProducts, movements: updatedMovements };
 }
+
+
+export async function recordSaleReturn(saleId, lineIndex, quantity, reason = '') {
+  const qty = Number(quantity);
+  if (!Number.isFinite(qty) || qty <= 0) throw new Error('Return quantity must be greater than zero.');
+  const [salesRaw, inventoryRaw, movementsRaw] = await Promise.all([
+    AsyncStorage.getItem(SALES_KEY), AsyncStorage.getItem(INVENTORY_KEY), AsyncStorage.getItem(MOVEMENTS_KEY)
+  ]);
+  const sales = salesRaw ? JSON.parse(salesRaw) : [];
+  const products = inventoryRaw ? JSON.parse(inventoryRaw) : [];
+  const movements = movementsRaw ? JSON.parse(movementsRaw) : [];
+  const sale = sales.find(item => String(item.id) === String(saleId));
+  if (!sale) throw new Error('The original sale could not be found.');
+  const line = sale.items?.[lineIndex];
+  if (!line) throw new Error('The selected sale item could not be found.');
+  if (!line.productId) throw new Error('This sale item is not linked to inventory, so stock cannot be restored safely.');
+  const alreadyReturned = (sale.returns || []).filter(item => Number(item.lineIndex) === Number(lineIndex))
+    .reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+  const remaining = Number((Number(line.quantity) - alreadyReturned).toFixed(3));
+  if (qty > remaining + 0.0001) throw new Error('Only ' + remaining + ' ' + (line.unit || '') + ' can still be returned for this sale item.');
+  const product = products.find(item => item.id === line.productId);
+  if (!product) throw new Error('The original product is missing from this device. Restore it to inventory before recording this return.');
+  const before = Number(product.quantity || 0);
+  const after = Number((before + qty).toFixed(3));
+  const refundAmount = Number((qty * Number(line.unitPrice || 0)).toFixed(2));
+  const record = {
+    id: 'return-' + sale.id + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+    lineIndex: Number(lineIndex), productId: line.productId, productName: line.productName || product.name,
+    quantity: qty, unitPrice: Number(line.unitPrice || 0), refundAmount,
+    reason: String(reason || '').trim(), createdAt: new Date().toISOString(),
+    refundMethod: sale.paymentMethod === 'Credit' ? 'credit_adjustment' : sale.paymentMethod,
+    cloudSynced: false
+  };
+  const updatedSales = sales.map(item => String(item.id) === String(saleId)
+    ? { ...item, returns: [...(item.returns || []), record], returnSyncStatus: 'pending' } : item);
+  const updatedProducts = products.map(item => item.id === product.id ? { ...item, quantity: after, updatedAt: record.createdAt } : item);
+  const movement = {
+    id: record.id, productId: product.id, productName: product.name, type: 'sale_return',
+    quantityDelta: qty, quantityBefore: before, quantityAfter: after,
+    note: reason ? 'Sales return · ' + reason : 'Sales return', sourceId: sale.id, createdAt: record.createdAt
+  };
+  try {
+    await AsyncStorage.setItem(INVENTORY_KEY, JSON.stringify(updatedProducts));
+    await AsyncStorage.setItem(SALES_KEY, JSON.stringify(updatedSales));
+    await AsyncStorage.setItem(MOVEMENTS_KEY, JSON.stringify([movement, ...movements]));
+  } catch (error) {
+    if (inventoryRaw == null) await AsyncStorage.removeItem(INVENTORY_KEY); else await AsyncStorage.setItem(INVENTORY_KEY, inventoryRaw);
+    if (salesRaw == null) await AsyncStorage.removeItem(SALES_KEY); else await AsyncStorage.setItem(SALES_KEY, salesRaw);
+    if (movementsRaw == null) await AsyncStorage.removeItem(MOVEMENTS_KEY); else await AsyncStorage.setItem(MOVEMENTS_KEY, movementsRaw);
+    throw error;
+  }
+  await refreshLowStockReminder().catch(() => {});
+  return { sale: updatedSales.find(item => String(item.id) === String(saleId)), products: updatedProducts, returnRecord: record };
+}
