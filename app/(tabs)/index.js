@@ -61,6 +61,7 @@ export default function HomeScreen() {
       <Action label="View debtors" icon="people-outline" onPress={() => router.push('/(tabs)/debtors')} />
       <Action label="Customers" icon="person-add-outline" onPress={() => router.push('/(tabs)/customers')} />
       <Action label="Business profile" icon="storefront-outline" onPress={() => router.push('/(tabs)/profile')} />
+      <Action label="Reports & analytics" icon="bar-chart-outline" onPress={() => router.push('/(tabs)/reports')} />
     </View>
     <View style={styles.emptyCard}><View style={styles.emptyIcon}><Ionicons name="bar-chart-outline" size={26} color={GREEN} /></View><Text style={styles.emptyTitle}>Build a clearer picture of your business</Text><Text style={styles.emptyText}>Record sales and expenses consistently. Estimated profit uses saved product costs where available; it is not yet a full accounting statement.</Text><Text style={styles.offlineNote}><Ionicons name="cloud-offline-outline" size={14} color={DARK} /> Sales and stock are stored on this device for now</Text></View>
     <Text style={styles.footer}>Adwuma Track · Your Business. Your Money. Your Growth.</Text>
