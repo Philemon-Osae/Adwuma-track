@@ -71,3 +71,8 @@ On the Inventory screen, enable daily low-stock alerts and grant notification pe
 ## Product barcode scanning
 
 Products can store an optional barcode. Use the camera scanner when creating a product in Stock or selecting a product for a sale. Barcode values are checked for duplicates on the device and are unique per business in Supabase. The barcode is included in inventory cloud sync. Camera permission is requested when the scanner is opened; scanning uses Expo Camera and does not require an internet connection. Install dependencies with `npm install` after pulling the latest changes.
+
+
+## Sales receipts
+
+Every saved sale in the Sales screen has **Share PDF** and **Print** actions. Receipts are generated on the device from saved sale lines and the local business profile, so they can be produced offline. PDFs can be shared using Android's share sheet or sent to a compatible printer. Receipts show the recorded payment method; credit sales are clearly labelled as outstanding. The app does not calculate tax or make a tax-compliance claim on receipts.
