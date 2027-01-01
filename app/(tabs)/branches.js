@@ -128,7 +128,7 @@ export default function BranchesScreen() {
 
           <View style={styles.notice}>
             <Ionicons name="information-circle-outline" size={18} color="#8A6518" />
-            <Text style={styles.noticeText}>Branch selection controls the branch ID used by cloud sync. Local inventory quantities are still shared within this business on this phone; separate per-branch offline stock and stock transfers are a later stage. Existing cloud stock balances remain branch-specific.</Text>
+            <Text style={styles.noticeText}>Branch selection controls the stock quantity shown on this device and the branch ID used by cloud sync. Each branch has its own local quantity. Use the Transfer Stock action to move quantities between branches.</Text>
           </View>
         </>
       )}
