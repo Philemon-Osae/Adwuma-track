@@ -865,20 +865,22 @@ async function fetchAllBusinessRows(client, table, businessId, orderColumn = 'cr
 }
 
 function mergeCloudRecords(localRows, incomingRows) {
-  const byCloudId = new Map(localRows.filter(item => item.cloudId).map(item => [item.cloudId, item]));
   const result = [...localRows];
   let added = 0;
   let updated = 0;
   for (const incoming of incomingRows) {
-    const existing = byCloudId.get(incoming.cloudId);
+    const existing = result.find(item =>
+      item.cloudId === incoming.cloudId ||
+      item.cloudSaleId === incoming.cloudId ||
+      (incoming.cloudIdempotencyKey && item.cloudIdempotencyKey === incoming.cloudIdempotencyKey)
+    );
     if (existing) {
       const index = result.findIndex(item => item.id === existing.id);
-      // Only cloud-backed records are refreshed. Locally-created, unsynced records stay untouched.
+      // Keep the device's local ID and local-only fields while refreshing its cloud-backed values.
       result[index] = { ...existing, ...incoming, id: existing.id };
       updated += 1;
     } else {
       result.push(incoming);
-      byCloudId.set(incoming.cloudId, incoming);
       added += 1;
     }
   }
