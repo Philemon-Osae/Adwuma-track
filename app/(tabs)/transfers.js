@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { getCloudWorkspace } from '../../utils/cloud';
+import { getCloudWorkspace, getCachedBranchWorkspace } from '../../utils/cloud';
 import { getLocalProducts } from '../../utils/inventory';
 import { recordLocalBranchTransfer } from '../../utils/branchTransfers';
 import { isSupabaseConfigured } from '../../utils/supabase';
@@ -21,7 +21,13 @@ export default function TransfersScreen() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [cloud, localProducts] = await Promise.all([getCloudWorkspace(), getLocalProducts()]);
+      let cloud;
+      try { cloud = await getCloudWorkspace(); }
+      catch (onlineError) {
+        cloud = await getCachedBranchWorkspace();
+        if (!cloud) throw onlineError;
+      }
+      const localProducts = await getLocalProducts();
       setWorkspace(cloud); setProducts(localProducts);
       setProductId(current => localProducts.some(item => item.id === current) ? current : localProducts[0]?.id || '');
       setDestinationBranchId(current => cloud.branches?.some(item => item.id === current && item.id !== cloud.branch?.id) ? current : cloud.branches?.find(item => item.id !== cloud.branch?.id)?.id || '');
