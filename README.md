@@ -18,7 +18,7 @@ To make business management simple, accessible and reliable for every trader.
 - Expense tracking
 - Financial reports
 - Offline transactions
-- Manual cloud backup for inventory (initial sync workflow)
+- Manual cloud backup for inventory and sales (initial sync workflows)
 
 ## Technology Stack
 
@@ -40,7 +40,7 @@ Ghana Cedi (GH₵)
 
 ## Development Status
 
-Frontend foundation and local business modules are in place. Phone authentication and cloud business linking are implemented; inventory backup can be started manually from the Stock screen.
+Frontend foundation and local business modules are in place. Phone authentication, cloud business linking, manual inventory backup and manual sales sync workflows are implemented; live device verification is still pending.
 
 ## Project Goal
 
