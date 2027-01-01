@@ -4,6 +4,7 @@ import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { getLocalSales, recordSaleWithStock } from '../../utils/sales';
 import { getLocalProducts } from '../../utils/inventory';
+import { getLocalCustomers } from '../../utils/customers';
 
 const GREEN = '#00A651';
 const DARK = '#0A4D2E';
@@ -16,6 +17,8 @@ function money(value) {
 export default function TransactionsScreen() {
   const [sales, setSales] = useState([]);
   const [products, setProducts] = useState([]);
+  const [customers, setCustomers] = useState([]);
+  const [selectedCustomerId, setSelectedCustomerId] = useState('');
   const [cart, setCart] = useState([]);
   const [selectedId, setSelectedId] = useState('');
   const [quantity, setQuantity] = useState('1');
@@ -25,9 +28,10 @@ export default function TransactionsScreen() {
   const [saving, setSaving] = useState(false);
 
   const loadData = useCallback(async () => {
-    const [savedSales, savedProducts] = await Promise.all([getLocalSales(), getLocalProducts()]);
+    const [savedSales, savedProducts, savedCustomers] = await Promise.all([getLocalSales(), getLocalProducts(), getLocalCustomers()]);
     setSales(savedSales);
     setProducts(savedProducts);
+    setCustomers(savedCustomers);
   }, []);
   useFocusEffect(useCallback(() => { loadData(); }, [loadData]));
 
@@ -65,7 +69,8 @@ export default function TransactionsScreen() {
         total: Number(total.toFixed(2)),
         items: cart,
         paymentMethod: method,
-        customerName: method === 'Credit' ? customer.trim() : '',
+        customerName: method === 'Credit' ? (customers.find(item => item.id === selectedCustomerId)?.name || customer.trim()) : '',
+        customerId: method === 'Credit' ? selectedCustomerId || null : null,
         note: note.trim(),
         createdAt: new Date().toISOString(),
         syncStatus: 'pending'
@@ -75,6 +80,7 @@ export default function TransactionsScreen() {
       setProducts(result.products);
       setCart([]);
       setCustomer('');
+      setSelectedCustomerId('');
       setNote('');
       setMethod('Cash');
       Alert.alert('Sale saved', `GH₵ ${money(total)} recorded. Stock has been deducted on this device.`);
@@ -132,7 +138,7 @@ export default function TransactionsScreen() {
 
           <Text style={styles.label}>PAYMENT METHOD</Text>
           <View style={styles.methods}>{METHODS.map(item => <Pressable key={item} onPress={() => setMethod(item)} style={[styles.method, method === item && styles.methodActive]}><Text style={[styles.methodText, method === item && styles.methodTextActive]}>{item}</Text></Pressable>)}</View>
-          {method === 'Credit' && <><Text style={styles.label}>CUSTOMER NAME</Text><TextInput value={customer} onChangeText={setCustomer} placeholder="Who owes this amount?" style={styles.input} placeholderTextColor="#A0AAA4" /></>}
+          {method === 'Credit' && <><Text style={styles.label}>REGISTERED CUSTOMER (OPTIONAL)</Text>{customers.length > 0 && <View style={styles.productChoices}>{customers.map(item => <Pressable key={item.id} onPress={() => { setSelectedCustomerId(item.id); setCustomer(item.name); }} style={[styles.productChoice, selectedCustomerId === item.id && styles.productChoiceActive]}><Text style={[styles.choiceName, selectedCustomerId === item.id && styles.choiceNameActive]}>{item.name}</Text><Text style={styles.choiceMeta}>{item.phone || 'No phone number'}</Text></Pressable>)}</View>}<Text style={styles.label}>CUSTOMER NAME</Text><TextInput value={customer} onChangeText={value => { setCustomer(value); if (customers.find(item => item.id === selectedCustomerId)?.name !== value) setSelectedCustomerId(''); }} placeholder="Who owes this amount?" style={styles.input} placeholderTextColor="#A0AAA4" /></>}
           <Text style={styles.label}>NOTE (OPTIONAL)</Text><TextInput value={note} onChangeText={setNote} placeholder="Add a short description" style={styles.input} placeholderTextColor="#A0AAA4" />
           <Pressable disabled={saving || cart.length === 0} onPress={submitSale} style={[styles.saveButton, (saving || cart.length === 0) && styles.disabled]}><Ionicons name="checkmark-circle-outline" size={19} color="#FFFFFF" /><Text style={styles.saveText}>{saving ? 'Saving...' : 'Save sale & update stock'}</Text></Pressable>
           <Text style={styles.offlineHint}><Ionicons name="cloud-offline-outline" size={13} color={DARK} /> Saved locally. Cloud sync is not connected yet.</Text>
