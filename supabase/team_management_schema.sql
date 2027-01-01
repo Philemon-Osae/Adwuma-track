@@ -42,15 +42,21 @@ revoke all on function public.create_business_invitation(uuid,text,text) from pu
 
 create or replace function public.accept_business_invitations()
 returns integer language plpgsql security definer set search_path='' as $$
-declare v_actor uuid:=(select auth.uid()); v_phone text; v_count integer:=0; r record;
+declare v_actor uuid:=(select auth.uid()); v_phone text; v_count integer:=0; r record; v_status text;
 begin
  if v_actor is null then raise exception 'Sign in before accepting invitations.'; end if;
  select right(regexp_replace(coalesce(phone,''),'[^0-9]','','g'),9) into v_phone from auth.users where id=v_actor;
  if v_phone is null or length(v_phone)<>9 then return 0; end if;
  for r in select * from public.business_invitations where phone_last9=v_phone and status='pending' and expires_at>now() loop
- insert into public.business_members(business_id,user_id,role,status) values(r.business_id,v_actor,r.role,'active')
- on conflict(business_id,user_id) do update set status='active',role=case when business_members.role='owner' then 'owner' else excluded.role end;
- update public.business_invitations set status='accepted',accepted_by=v_actor,accepted_at=now() where id=r.id; v_count:=v_count+1;
+  insert into public.business_members(business_id,user_id,role,status) values(r.business_id,v_actor,r.role,'active') on conflict(business_id,user_id) do nothing;
+  update public.business_members set role=r.role,status='active' where business_id=r.business_id and user_id=v_actor and status='invited';
+  select status into v_status from public.business_members where business_id=r.business_id and user_id=v_actor;
+  if v_status='active' then
+   update public.business_invitations set status='accepted',accepted_by=v_actor,accepted_at=now() where id=r.id;
+   v_count:=v_count+1;
+  else
+   update public.business_invitations set status='revoked' where id=r.id;
+  end if;
  end loop; return v_count;
 end; $$;
 revoke all on function public.accept_business_invitations() from public,anon; grant execute on function public.accept_business_invitations() to authenticated;
