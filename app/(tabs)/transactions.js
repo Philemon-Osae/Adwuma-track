@@ -185,7 +185,7 @@ export default function TransactionsScreen() {
         <Modal visible={!!returnSale} transparent animationType="slide" onRequestClose={() => setReturnSale(null)}>
           <KeyboardAvoidingView style={styles.modalShade} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}><ScrollView style={styles.returnModal} contentContainerStyle={styles.returnModalContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
             <Text style={styles.cardTitle}>Record a sales return</Text>
-            <Text style={styles.returnHint}>Choose the item and quantity being returned. Stock will be added back.</Text>
+            <Text style={styles.returnHint}>Choose the item and quantity being returned. Stock is restored on this device; see the note below for refund and cloud-sync limits.</Text>
             {returnSale?.items?.map((line, index) => {
               const already = (returnSale.returns || []).filter(item => Number(item.lineIndex) === index).reduce((sum, item) => sum + Number(item.quantity || 0), 0);
               const remaining = Math.max(0, Number(line.quantity || 0) - already);
