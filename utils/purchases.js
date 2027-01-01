@@ -77,3 +77,10 @@ export async function recordLocalPurchase({ productId, quantity, unitCost, suppl
 }
 
 export { PURCHASES_KEY };
+
+export async function updateLocalPurchasePatch(id, patch) {
+  const all = await getLocalPurchases();
+  const updated = all.map(item => item.id === id ? { ...item, ...patch } : item);
+  await AsyncStorage.setItem(PURCHASES_KEY, JSON.stringify(updated));
+  return updated.find(item => item.id === id) || null;
+}
