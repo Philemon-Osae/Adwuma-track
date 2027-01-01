@@ -45,7 +45,9 @@ export default function RootLayout() {
     }
     let alive = true;
     setAccountDestination(null);
-    getMyBusinesses().then(async businesses => {
+    (async () => {
+      await acceptPendingBusinessInvitations().catch(() => {});
+      const businesses = await getMyBusinesses();
       if (businesses.length) {
         // Select/cache the account's business workspace before opening the dashboard.
         await getCloudWorkspace();
@@ -53,7 +55,7 @@ export default function RootLayout() {
       } else if (alive) {
         setAccountDestination('/onboarding');
       }
-    }).catch(() => {
+    })().catch(() => {
       // Keep existing users able to work offline if the business lookup is unavailable.
       if (alive) setAccountDestination('/(tabs)');
     });
@@ -69,7 +71,7 @@ export default function RootLayout() {
     }
   }, [ready, session, accountDestination, segments, router]);
 
-  if (!ready) {
+  if (!ready || (session && accountDestination === null)) {
     return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F7FAF7' }}><ActivityIndicator size="large" color="#00A651" /></View>;
   }
 
