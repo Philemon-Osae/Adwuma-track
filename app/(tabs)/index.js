@@ -76,6 +76,7 @@ export default function HomeScreen() {
       <Action label="Transfer stock" icon="swap-horizontal-outline" onPress={() => router.push('/(tabs)/transfers')} />
       <Action label="Sync Center" icon="cloud-upload-outline" onPress={() => router.push('/(tabs)/sync')} />
       <Action label="System health" icon="pulse-outline" onPress={() => router.push('/(tabs)/health')} />
+      <Action label="Acceptance testing" icon="clipboard-check-outline" onPress={() => router.push('/(tabs)/acceptance')} />
       <Action label="Business profile" icon="storefront-outline" onPress={() => router.push('/(tabs)/profile')} />
       <Action label="Reports & analytics" icon="bar-chart-outline" onPress={() => router.push('/(tabs)/reports')} />
       <Action label="Activity log" icon="time-outline" onPress={() => router.push('/(tabs)/activity')} />
