@@ -160,7 +160,7 @@ The hidden route `/(tabs)/health` is available from the dashboard's **System hea
 
 ### Guided acceptance testing
 
-The dashboard includes **Acceptance testing**, a manual checklist for the first-time user journey: SMS phone verification, business setup, owner membership and main branch, product creation, a small cash sale, branch stock deduction, cloud sync and final health checks. Each step links to the relevant app screen and can be marked passed, needs fixing or not tested. Progress is stored locally on the device. The checklist does not generate test records, send OTPs, or certify the app automatically. Use a dedicated test account and test business because any sales or products created during the test are real business records. Implementation: `app/(tabs)/acceptance.js`.
+The dashboard includes **Acceptance testing**, a manual checklist for the first-time user journey: SMS phone verification, business setup, owner membership and main branch, product creation, a small cash sale, branch stock deduction, cloud sync and final health checks. It also has separate physical-device verification steps for Android and iOS using Expo Go, including navigation/layout, camera scanning, PDF sharing/printing and local notifications. Each step links to the relevant app screen and can be marked passed, needs fixing or not tested. Progress is stored locally on the device. The checklist does not generate test records, send OTPs, or certify the app automatically. Use a dedicated test account and test business because any sales or products created during the test are real business records. Implementation: `app/(tabs)/acceptance.js`.
 
 
 ## iOS and Android testing with Expo Go
