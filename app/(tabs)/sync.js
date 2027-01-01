@@ -8,7 +8,9 @@ import { getLocalSales } from '../../utils/sales';
 import { getLocalCustomers } from '../../utils/customers';
 import { getLocalExpenses } from '../../utils/expenses';
 import { getLocalDebtPayments } from '../../utils/debts';
-import { getCloudWorkspace, syncLocalInventory, syncLocalCustomers, syncLocalSales, syncLocalExpenses, syncLocalDebtPayments } from '../../utils/cloud';
+import { getLocalSuppliers, getLocalSupplierPayments } from '../../utils/suppliers';
+import { getLocalPurchases } from '../../utils/purchases';
+import { getCloudWorkspace, syncLocalInventory, syncLocalCustomers, syncLocalSales, syncLocalExpenses, syncLocalDebtPayments, syncLocalSuppliers } from '../../utils/cloud';
 
 const GREEN = '#00A651';
 const DARK = '#0A4D2E';
@@ -26,9 +28,9 @@ export default function SyncCenterScreen() {
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      const [products, movements, sales, customers, expenses, repayments] = await Promise.all([
+      const [products, movements, sales, customers, expenses, repayments, suppliers, purchases, supplierPayments] = await Promise.all([
         getLocalProducts(), getLocalStockMovements(), getLocalSales(),
-        getLocalCustomers(), getLocalExpenses(), getLocalDebtPayments()
+        getLocalCustomers(), getLocalExpenses(), getLocalDebtPayments(), getLocalSuppliers(), getLocalPurchases(), getLocalSupplierPayments()
       ]);
       const counts = {
         inventory: products.filter(item => !item.cloudId || !item.cloudBusinessId).length +
@@ -37,6 +39,7 @@ export default function SyncCenterScreen() {
         customers: customers.filter(item => !item.cloudSynced || item.syncStatus === 'pending').length,
         expenses: expenses.filter(item => !item.cloudSynced).length,
         repayments: repayments.filter(item => !item.cloudSynced).length,
+        suppliers: suppliers.filter(item => !item.cloudSynced).length + purchases.filter(item => item.supplierId && !item.cloudSynced).length + supplierPayments.filter(item => !item.cloudSynced).length,
       };
       setSummary({ ...counts, total: Object.values(counts).reduce((sum, count) => sum + count, 0) });
       try {
@@ -60,6 +63,7 @@ export default function SyncCenterScreen() {
     setLastResult(null);
     const steps = [
       ['Inventory & stock movements', syncLocalInventory],
+      ['Suppliers & payables', syncLocalSuppliers],
       ['Customer directory', syncLocalCustomers],
       ['Sales & payments', syncLocalSales],
       ['Expenses', syncLocalExpenses],
@@ -74,7 +78,7 @@ export default function SyncCenterScreen() {
       }
       setLastResult({ success: true, completed });
       await refresh();
-      Alert.alert('Sync complete', 'All five sync stages finished for ' + (businessName || 'your cloud business') + '.');
+      Alert.alert('Sync complete', 'All six sync stages finished for ' + (businessName || 'your cloud business') + '.');
     } catch (error) {
       setLastResult({ success: false, completed });
       await refresh();
@@ -91,6 +95,7 @@ export default function SyncCenterScreen() {
     { key: 'customers', label: 'Customer directory', detail: 'Names, phone numbers and notes', icon: 'people-outline', route: '/(tabs)/customers' },
     { key: 'expenses', label: 'Expenses', detail: 'Business expense records', icon: 'wallet-outline', route: '/(tabs)/expenses' },
     { key: 'repayments', label: 'Debtor repayments', detail: 'Allocates repayments to outstanding credit sales', icon: 'cash-outline', route: '/(tabs)/debtors' },
+    { key: 'suppliers', label: 'Suppliers & payables', detail: 'Supplier directory, stock purchases and supplier payments', icon: 'business-outline', route: '/(tabs)/suppliers' },
   ];
 
   return <ScrollView style={styles.page} contentContainerStyle={styles.content}>
@@ -111,7 +116,7 @@ export default function SyncCenterScreen() {
     </View>
 
     <View style={styles.totalCard}>
-      <View><Text style={styles.totalLabel}>PENDING CLOUD RECORDS</Text><Text style={styles.totalValue}>{loading ? '—' : summary.total}</Text><Text style={styles.totalNote}>Across all five sync categories</Text></View>
+      <View><Text style={styles.totalLabel}>PENDING CLOUD RECORDS</Text><Text style={styles.totalValue}>{loading ? '—' : summary.total}</Text><Text style={styles.totalNote}>Across all six sync categories</Text></View>
       <Ionicons name="cloud-upload-outline" size={34} color="#C4E8D1" />
     </View>
 
