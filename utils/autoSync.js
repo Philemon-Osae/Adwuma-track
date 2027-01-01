@@ -24,11 +24,11 @@ export async function runAutomaticSync({ force = false } = {}) {
   }
 
   activeSync = (async () => {
-    lastAttemptAt = Date.now();
     const network = await Network.getNetworkStateAsync();
     if (network.isConnected !== true || network.isInternetReachable === false) {
       return { skipped: true, reason: 'Internet is unavailable.' };
     }
+    lastAttemptAt = Date.now();
 
     const { data, error } = await supabase.auth.getSession();
     if (error) throw error;
