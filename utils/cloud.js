@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { requireSupabase } from './supabase';
 import { getLocalProducts, INVENTORY_KEY } from './inventory';
+import { setBranchStockQuantities } from './branchStock';
 import { getLocalStockMovements, MOVEMENTS_KEY } from './stockMovements';
 import { getLocalSales, SALES_KEY } from './sales';
 import { getLocalCustomers, updateLocalCustomerPatch } from './customers';
@@ -1044,7 +1045,7 @@ export async function restoreCloudWorkspace() {
   const businessId = workspace.business.id;
 
   // Fetch every dataset first. If any request fails, local storage is left untouched.
-  const [products, movements, customers, sales, expenses, suppliers, purchases, supplierPayments, saleItems, payments] = await Promise.all([
+  const [products, movements, customers, sales, expenses, suppliers, purchases, supplierPayments, saleItems, payments, stockBalances] = await Promise.all([
     fetchAllBusinessRows(client, 'products', businessId),
     fetchAllBusinessRows(client, 'stock_movements', businessId, 'occurred_at'),
     fetchAllBusinessRows(client, 'customers', businessId),
@@ -1055,14 +1056,17 @@ export async function restoreCloudWorkspace() {
     fetchAllBusinessRows(client, 'supplier_payments', businessId, 'paid_at'),
     fetchAllBusinessRows(client, 'sale_items', businessId),
     fetchAllBusinessRows(client, 'payments', businessId, 'paid_at'),
+    fetchAllBusinessRows(client, 'stock_balances', businessId),
   ]);
 
   const [localProducts, localCustomers, localSuppliers, localMovements, localSales] = await Promise.all([
     getLocalProducts(), getLocalCustomers(), getLocalSuppliers(), getLocalStockMovements(), getLocalSales()
   ]);
   const productIds = new Map();
-  const quantityByProduct = new Map();
+  const quantityByBranchProduct = new Map();
   const pendingLocalDelta = new Map();
+  const activeBranchId = workspace.branch?.id || null;
+  const branchProductKey = (branchId, productId) => String(branchId || activeBranchId || '__legacy__') + ':' + String(productId);
   for (const movement of localMovements) {
     const linkedSale = movement.type === 'sale'
       ? localSales.find(sale => String(sale.id) === String(movement.sourceId || ''))
@@ -1070,14 +1074,21 @@ export async function restoreCloudWorkspace() {
     const alreadyInCloud = movement.cloudSynced || (movement.type === 'sale' && linkedSale?.cloudSynced);
     if (alreadyInCloud) continue;
     const delta = Number(movement.quantityDelta || 0);
-    if (Number.isFinite(delta)) pendingLocalDelta.set(movement.productId, (pendingLocalDelta.get(movement.productId) || 0) + delta);
+    const key = branchProductKey(movement.branchId, movement.productId);
+    if (Number.isFinite(delta)) pendingLocalDelta.set(key, (pendingLocalDelta.get(key) || 0) + delta);
   }
-  for (const movement of movements) {
-    const quantity = Number(movement.quantity_in_base ?? movement.quantity ?? 0);
-    const positive = ['purchase', 'opening_stock', 'adjustment_increase', 'sale_return'].includes(movement.movement_type);
-    const negative = ['sale', 'damage', 'adjustment_decrease'].includes(movement.movement_type);
-    if (positive || negative) quantityByProduct.set(movement.product_id,
-      (quantityByProduct.get(movement.product_id) || 0) + (positive ? quantity : -quantity));
+  for (const balance of stockBalances || []) {
+    quantityByBranchProduct.set(branchProductKey(balance.branch_id, balance.product_id), Number(balance.quantity_on_hand || 0));
+  }
+  if (!stockBalances?.length) {
+    for (const movement of movements) {
+      const quantity = Number(movement.quantity_in_base ?? movement.quantity ?? 0);
+      const positive = ['purchase', 'opening_stock', 'adjustment_increase', 'sale_return', 'transfer_in'].includes(movement.movement_type);
+      const negative = ['sale', 'damage', 'adjustment_decrease', 'transfer_out'].includes(movement.movement_type);
+      if (!positive && !negative) continue;
+      const key = branchProductKey(movement.branch_id, movement.product_id);
+      quantityByBranchProduct.set(key, (quantityByBranchProduct.get(key) || 0) + (positive ? quantity : -quantity));
+    }
   }
   const productRows = products.map(row => {
     const existing = localProducts.find(item => item.cloudId === row.id && item.cloudBusinessId === businessId);
@@ -1089,13 +1100,26 @@ export async function restoreCloudWorkspace() {
       unit: row.base_unit || 'piece', buyingPrice: Number(row.buying_price || 0),
       sellingPrice: Number(row.selling_price || 0),
       lowStockThreshold: Number(row.low_stock_threshold || 0),
-      quantity: Math.max(0, Number(((quantityByProduct.get(row.id) || 0) +
-        (pendingLocalDelta.get(localId) || 0)).toFixed(3))),
+      quantity: Math.max(0, Number(((quantityByBranchProduct.get(branchProductKey(activeBranchId, row.id)) || 0) +
+        (pendingLocalDelta.get(branchProductKey(activeBranchId, localId)) || 0)).toFixed(3))),
       createdAt: row.created_at, updatedAt: row.updated_at,
       syncStatus: 'synced', cloudSynced: true,
     };
   });
   const productMerge = await mergeStorageRows(INVENTORY_KEY, productRows);
+  const branchStockUpdates = [];
+  for (const row of products) {
+    const localId = productIds.get(row.id);
+    const branchIds = new Set([activeBranchId, ...((stockBalances || []).filter(item => item.product_id === row.id).map(item => item.branch_id)), ...movements.filter(item => item.product_id === row.id).map(item => item.branch_id)]);
+    for (const branchId of branchIds) {
+      if (!branchId) continue;
+      const key = branchProductKey(branchId, row.id);
+      const cloudQty = quantityByBranchProduct.get(key) || 0;
+      const pendingQty = pendingLocalDelta.get(branchProductKey(branchId, localId)) || 0;
+      branchStockUpdates.push({ productId: localId, branchId, quantity: Math.max(0, Number((cloudQty + pendingQty).toFixed(3))) });
+    }
+  }
+  if (branchStockUpdates.length) await setBranchStockQuantities(branchStockUpdates);
 
   const customerRows = customers.map(row => ({
     id: localCustomers.find(item => item.cloudId === row.id && item.cloudBusinessId === businessId)?.id || String(row.client_ref || ('cloud-customer-' + row.id)),
