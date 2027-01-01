@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable,
+  ActivityIndicator, KeyboardAvoidingView, Platform, Pressable,
   ScrollView, StyleSheet, Text, TextInput, View
 } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -125,6 +125,13 @@ export default function AuthScreen() {
                 {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryText}>Verify and continue</Text>}
               </Pressable>
               <Pressable onPress={resendCode} disabled={busy} style={styles.secondaryButton}><Text style={styles.secondaryText}>Resend code</Text></Pressable>
+              <Pressable
+                onPress={() => { setMode('signup'); setOtp(''); setPendingPhone(''); setMessage(''); }}
+                disabled={busy}
+                style={styles.secondaryButton}
+              >
+                <Text style={styles.secondaryText}>Change phone number</Text>
+              </Pressable>
             </>
           ) : (
             <>
