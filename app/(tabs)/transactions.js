@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -32,6 +32,7 @@ export default function TransactionsScreen() {
   const [customer, setCustomer] = useState('');
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
+  const saleSubmitLock = useRef(false);
   const [syncing, setSyncing] = useState(false);
   const [scannerVisible, setScannerVisible] = useState(false);
   const [businessProfile, setBusinessProfile] = useState(null);
@@ -68,6 +69,9 @@ export default function TransactionsScreen() {
     const qty = Number(quantity);
     if (!product) return Alert.alert('Select a product', 'Add products in Stock before recording a product sale.');
     if (!Number.isFinite(qty) || qty <= 0) return Alert.alert('Invalid quantity', 'Enter a quantity greater than zero.');
+    if (Math.abs(qty * 1000 - Math.round(qty * 1000)) > 0.000001) return Alert.alert('Too many decimal places', 'Stock quantities can have up to 3 decimal places.');
+    const unitPrice = Number(product.sellingPrice);
+    if (!Number.isFinite(unitPrice) || unitPrice < 0) return Alert.alert('Invalid product price', 'Update this product selling price in Stock before recording a sale.');
     const alreadyInCart = cart.filter(line => line.productId === product.id).reduce((sum, line) => sum + line.quantity, 0);
     if (alreadyInCart + qty > Number(product.quantity || 0)) {
       return Alert.alert('Not enough stock', `Only ${product.quantity} ${product.unit || ''} of ${product.name} are available.`);
@@ -77,8 +81,8 @@ export default function TransactionsScreen() {
       productName: product.name,
       unit: product.unit || 'piece',
       quantity: qty,
-      unitPrice: Number(product.sellingPrice || 0),
-      lineTotal: Number((qty * Number(product.sellingPrice || 0)).toFixed(2))
+      unitPrice,
+      lineTotal: Number((qty * unitPrice).toFixed(2))
     }]);
     setQuantity('1');
   };
@@ -87,12 +91,15 @@ export default function TransactionsScreen() {
   const total = cart.reduce((sum, line) => sum + line.lineTotal, 0);
 
   const submitSale = async () => {
+    if (saleSubmitLock.current) return;
     if (cart.length === 0) return Alert.alert('Cart is empty', 'Select a product and add it to this sale.');
+    if (!METHODS.includes(method)) return Alert.alert('Invalid payment method', 'Choose Cash, MoMo or Credit.');
     if (method === 'Credit' && !customer.trim()) return Alert.alert('Customer name required', 'Add the name of the customer who is buying on credit.');
+    saleSubmitLock.current = true;
     setSaving(true);
     try {
       const sale = {
-        id: String(Date.now()),
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
         amount: Number(total.toFixed(2)),
         total: Number(total.toFixed(2)),
         items: cart,
@@ -116,6 +123,7 @@ export default function TransactionsScreen() {
       Alert.alert('Sale not saved', error.message || 'Please try again. No sale was confirmed.');
       await loadData();
     } finally {
+      saleSubmitLock.current = false;
       setSaving(false);
     }
   };
@@ -243,7 +251,7 @@ export default function TransactionsScreen() {
           <Text style={styles.label}>PAYMENT METHOD</Text>
           <View style={styles.methods}>{METHODS.map(item => <Pressable key={item} onPress={() => setMethod(item)} style={[styles.method, method === item && styles.methodActive]}><Text style={[styles.methodText, method === item && styles.methodTextActive]}>{item}</Text></Pressable>)}</View>
           {method === 'Credit' && <><Text style={styles.label}>REGISTERED CUSTOMER (OPTIONAL)</Text>{customers.length > 0 && <View style={styles.productChoices}>{customers.map(item => <Pressable key={item.id} onPress={() => { setSelectedCustomerId(item.id); setCustomer(item.name); }} style={[styles.productChoice, selectedCustomerId === item.id && styles.productChoiceActive]}><Text style={[styles.choiceName, selectedCustomerId === item.id && styles.choiceNameActive]}>{item.name}</Text><Text style={styles.choiceMeta}>{item.phone || 'No phone number'}</Text></Pressable>)}</View>}<Text style={styles.label}>CUSTOMER NAME</Text><TextInput value={customer} onChangeText={value => { setCustomer(value); if (customers.find(item => item.id === selectedCustomerId)?.name !== value) setSelectedCustomerId(''); }} placeholder="Who owes this amount?" style={styles.input} placeholderTextColor="#A0AAA4" /></>}
-          <Text style={styles.label}>NOTE (OPTIONAL)</Text><TextInput value={note} onChangeText={setNote} placeholder="Add a short description" style={styles.input} placeholderTextColor="#A0AAA4" />
+          <Text style={styles.label}>NOTE (OPTIONAL)</Text><TextInput value={note} onChangeText={setNote} placeholder="Add a short description" maxLength={240} style={styles.input} placeholderTextColor="#A0AAA4" />
           <Pressable disabled={saving || cart.length === 0} onPress={submitSale} style={[styles.saveButton, (saving || cart.length === 0) && styles.disabled]}><Ionicons name="checkmark-circle-outline" size={19} color="#FFFFFF" /><Text style={styles.saveText}>{saving ? 'Saving...' : 'Save sale & update stock'}</Text></Pressable>
           <Text style={styles.offlineHint}><Ionicons name="cloud-offline-outline" size={13} color={DARK} /> Sales are saved locally first. Sync when you are online.</Text>
         </View>
