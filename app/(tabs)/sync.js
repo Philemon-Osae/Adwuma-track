@@ -59,7 +59,7 @@ export default function SyncCenterScreen() {
   useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
 
   async function syncEverything() {
-    if (syncing) return;
+    if (syncing || restoring) return;
     setSyncing(true);
     setLastResult(null);
     const steps = [
