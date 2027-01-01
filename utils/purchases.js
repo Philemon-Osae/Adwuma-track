@@ -3,6 +3,7 @@ import { INVENTORY_KEY } from './inventory';
 import { MOVEMENTS_KEY } from './stockMovements';
 import { refreshLowStockReminder } from './lowStockNotifications';
 import { findOrCreateLocalSupplier } from './suppliers';
+import { getLocalBranchContext } from './branchContext';
 
 const PURCHASES_KEY = '@adwuma_track_purchases_v1';
 
@@ -39,8 +40,10 @@ export async function recordLocalPurchase({ productId, quantity, unitCost, suppl
   if (paid < totalCost && !String(supplier || '').trim()) throw new Error('Enter a supplier name when recording an unpaid purchase.');
   const supplierRecord = await findOrCreateLocalSupplier(supplier);
   const now = new Date().toISOString();
+  const branchContext = await getLocalBranchContext();
   const id = 'purchase-' + Date.now();
   const purchase = {
+    ...branchContext,
     id, productId, productName: product.name, quantity: Number(qty.toFixed(3)),
     unit: product.unit || 'piece', unitCost: Number(cost.toFixed(2)),
     totalCost, amountPaid: Number(paid.toFixed(2)), balanceDue: Number((totalCost - paid).toFixed(2)),
@@ -52,6 +55,7 @@ export async function recordLocalPurchase({ productId, quantity, unitCost, suppl
     ? { ...item, quantity: after, buyingPrice: newCost, updatedAt: now }
     : item);
   const movement = {
+    ...branchContext,
     id, productId, productName: product.name, type: 'purchase',
     quantityDelta: Number(qty.toFixed(3)), quantityBefore: before,
     quantityAfter: after, unitCost: Number(cost.toFixed(2)),
