@@ -180,9 +180,26 @@ export async function createBusinessForCurrentUser(input) {
     timezone: 'Africa/Accra',
   }).select('id, name, business_type, currency, timezone, plan, owner_id, created_at').single();
   if (error) throw error;
-  // The database trigger creates the owner membership and main branch.
+
+  // Verify the database bootstrap completed before treating onboarding as done.
+  const [{ data: membership, error: memberError }, { data: mainBranch, error: branchError }] = await Promise.all([
+    client.from('business_members').select('id, role, status')
+      .eq('business_id', data.id).eq('user_id', user.id).maybeSingle(),
+    client.from('branches').select('id, name, is_main, is_active')
+      .eq('business_id', data.id).eq('is_main', true).eq('is_active', true).maybeSingle()
+  ]);
+  if (memberError) throw memberError;
+  if (branchError) throw branchError;
+  if (!membership || membership.role !== 'owner' || membership.status !== 'active') {
+    throw new Error('Your business was created, but its owner access was not prepared. Please contact support before adding business records.');
+  }
+  if (!mainBranch) {
+    throw new Error('Your business was created, but its main branch is missing. Please contact support before adding stock or recording sales.');
+  }
+
   await setActiveBusinessId(data.id);
-  return data;
+  await AsyncStorage.setItem(ACTIVE_BRANCH_KEY_PREFIX + data.id, mainBranch.id);
+  return { ...data, main_branch: mainBranch };
 }
 
 export async function getCloudWorkspace() {
