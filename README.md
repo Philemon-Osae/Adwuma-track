@@ -40,7 +40,7 @@ Ghana Cedi (GH₵)
 
 ## Development Status
 
-Planning and foundation stage.
+Frontend foundation and local business modules are in place. Phone authentication and cloud business linking are implemented; inventory backup can be started manually from the Stock screen.
 
 ## Project Goal
 
@@ -58,4 +58,6 @@ The app uses the Adwuma Track Supabase project for authentication and cloud busi
 
 Phone sign-up uses SMS verification. Phone sign-in uses the phone number and password. The Supabase project must have Phone provider enabled and a working SMS provider configured.
 
-The local sales, inventory, expenses and debtor records are still stored on the device. Cloud sync for those records is a separate implementation step; the current cloud helpers cover authenticated business access only.
+The app keeps working with local AsyncStorage data. To enable inventory backup, sign in, save your shop details under Profile, connect the business to Supabase, then open Stock and tap **Sync inventory to cloud** while online. Products and stock movements are uploaded to the active business and main branch. Stock balances are updated by the database movement trigger; the app does not upload a separate stock quantity.
+
+Sales, expenses, debtors, customers and purchase records are not yet fully synchronized to Supabase. The current inventory sync is a manual first step, not a complete offline queue or automatic background sync. Do not uninstall the app or clear its data as a substitute for a verified backup.
