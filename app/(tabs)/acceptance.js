@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -40,7 +40,6 @@ export default function AcceptanceScreen() {
     }
   },[]);
 
-  useEffect(() => { load(); },[load]);
   useFocusEffect(useCallback(() => { load(); },[load]));
 
   const counts = useMemo(() => ({
