@@ -161,3 +161,22 @@ The hidden route `/(tabs)/health` is available from the dashboard's **System hea
 ### Guided acceptance testing
 
 The dashboard includes **Acceptance testing**, a manual checklist for the first-time user journey: SMS phone verification, business setup, owner membership and main branch, product creation, a small cash sale, branch stock deduction, cloud sync and final health checks. Each step links to the relevant app screen and can be marked passed, needs fixing or not tested. Progress is stored locally on the device. The checklist does not generate test records, send OTPs, or certify the app automatically. Use a dedicated test account and test business because any sales or products created during the test are real business records. Implementation: `app/(tabs)/acceptance.js`.
+
+
+## iOS and Android testing with Expo Go
+
+Adwuma Track is being developed for **both Android and iOS** using React Native and Expo. The project is configured for Expo SDK 54 and uses Expo Go for the initial device-testing workflow wherever the feature is supported by the installed Expo Go client.
+
+### Test on a physical phone
+
+1. Install **Expo Go** from Google Play on Android or the Apple App Store on iPhone.
+2. On the development computer, install dependencies with `npm install` and start the project with `npx expo start` (or `npm start`).
+3. Connect the phone and development computer to the same Wi-Fi network, then scan the QR code shown by Expo. On Android, scan it from Expo Go; on iPhone, use the Camera app or Expo Go QR scanner.
+4. If the connection cannot be established over the local network, try `npx expo start --tunnel`.
+5. Test the same journeys separately on an Android device and an iPhone. Record platform-specific issues in the Acceptance testing screen/issues list.
+
+The `npm run android` and `npm run ios` scripts ask Expo to open the project on the respective platform when that platform's simulator/tooling is available. A physical iPhone can still load the QR code from Expo Go without a Mac-based iOS build for ordinary Expo Go-compatible testing.
+
+### Expo Go limitations
+
+Expo Go is the preferred first testing target, but it is not identical to a production app binary. Some native features, remote push-notification capabilities, and custom native code may require a development build or production build later. Adwuma Track must not be treated as iOS/Android verified until the key flows have been tested on actual devices on both platforms. Camera/barcode scanning, local notifications, printing/sharing, SMS authentication and background behavior need explicit device checks; availability and behavior can differ by OS and Expo Go version.
