@@ -4,6 +4,7 @@ import { getLocalProducts, INVENTORY_KEY } from './inventory';
 import { getLocalStockMovements, MOVEMENTS_KEY } from './stockMovements';
 import { getLocalSales, SALES_KEY } from './sales';
 import { getLocalCustomers } from './customers';
+import { getLocalDebtPayments, updateLocalDebtPayment } from './debts';
 
 export const ACTIVE_BUSINESS_KEY = '@adwuma_track_active_business_v1';
 
@@ -387,5 +388,144 @@ export async function checkSupabaseConnection() {
     connected: true,
     signedIn: Boolean(data.session?.user),
     userId: data.session?.user?.id || null,
+  };
+}
+
+
+export async function syncLocalDebtPayments() {
+  const client = requireSupabase();
+  const user = await getSignedInUser();
+  if (!user) throw new Error('Sign in before syncing debtor repayments.');
+
+  // Credit sales must exist in the cloud before repayments can be allocated.
+  await syncLocalSales();
+  const workspace = await getCloudWorkspace();
+  if (!workspace.business) throw new Error('Create a cloud business before syncing repayments.');
+
+  const [payments, customers, sales] = await Promise.all([
+    getLocalDebtPayments(),
+    getLocalCustomers(),
+    getLocalSales(),
+  ]);
+  const pending = payments.filter(item => !item.cloudSynced);
+  let syncedCount = 0;
+  let skippedCount = 0;
+
+  for (const original of pending) {
+    if (original.cloudBusinessId && original.cloudBusinessId !== workspace.business.id) {
+      throw new Error('A repayment is linked to another cloud business. Switch to its original business before syncing.');
+    }
+
+    let customerId = original.cloudCustomerId || null;
+    if (customerId && original.cloudBusinessId !== workspace.business.id) {
+      throw new Error('This repayment customer belongs to another cloud business.');
+    }
+    if (!customerId) {
+      const localCustomer = customers.find(item => item.id === original.customerId);
+      if (localCustomer?.cloudId) {
+        if (localCustomer.cloudBusinessId !== workspace.business.id) {
+          throw new Error('This customer is linked to another cloud business.');
+        }
+        customerId = localCustomer.cloudId;
+      }
+      if (!customerId) {
+        const linkedSale = sales.find(item =>
+          item.paymentMethod === 'Credit' &&
+          (original.customerId
+            ? item.customerId === original.customerId
+            : String(item.customerName || '').trim().toLowerCase() === String(original.customerName || '').trim().toLowerCase()) &&
+          item.cloudCustomerId &&
+          item.cloudBusinessId === workspace.business.id
+        );
+        customerId = linkedSale?.cloudCustomerId || null;
+      }
+    }
+    if (!customerId) {
+      throw new Error(`Could not find a cloud customer for ${original.customerName}. Sync the customer's credit sale first.`);
+    }
+
+    let repayment = original;
+    let allocations = repayment.cloudAllocations;
+    if (!Array.isArray(allocations)) {
+      const { data: outstanding, error } = await client.from('sales')
+        .select('id,balance_due,occurred_at')
+        .eq('business_id', workspace.business.id)
+        .eq('customer_id', customerId)
+        .eq('status', 'completed')
+        .gt('balance_due', 0)
+        .order('occurred_at', { ascending: true });
+      if (error) throw error;
+
+      let remaining = Number(repayment.amount || 0);
+      allocations = [];
+      for (const sale of outstanding || []) {
+        if (remaining <= 0.001) break;
+        const available = Number(sale.balance_due || 0);
+        const amount = Number(Math.min(remaining, available).toFixed(2));
+        if (amount <= 0) continue;
+        allocations.push({ saleId: sale.id, amount, idempotencyKey: makeUuid(), synced: false });
+        remaining = Number((remaining - amount).toFixed(2));
+      }
+      if (remaining > 0.001) {
+        throw new Error(`The cloud balance for ${repayment.customerName} is lower than this repayment by GH₵ ${remaining.toFixed(2)}. Refresh the debtor records before syncing.`);
+      }
+      if (!allocations.length) {
+        throw new Error(`No outstanding cloud sale was found for ${repayment.customerName}.`);
+      }
+      repayment = await updateLocalDebtPayment(repayment.id, {
+        cloudAllocations: allocations,
+        cloudBusinessId: workspace.business.id,
+        cloudCustomerId: customerId,
+      });
+    }
+
+    for (let index = 0; index < allocations.length; index += 1) {
+      const allocation = allocations[index];
+      if (allocation.synced) { skippedCount += 1; continue; }
+      const { data: existing, error: lookupError } = await client.from('payments')
+        .select('id').eq('business_id', workspace.business.id)
+        .eq('idempotency_key', allocation.idempotencyKey).maybeSingle();
+      if (lookupError) throw lookupError;
+
+      if (!existing) {
+        const { error: insertError } = await client.from('payments').insert({
+          business_id: workspace.business.id,
+          sale_id: allocation.saleId,
+          amount: Number(allocation.amount),
+          payment_method: repayment.paymentMethod === 'MoMo' ? 'momo' : 'cash',
+          status: 'completed',
+          received_by: user.id,
+          idempotency_key: allocation.idempotencyKey,
+          reference: repayment.note || null,
+          paid_at: repayment.createdAt || new Date().toISOString(),
+        });
+        if (insertError && insertError.code !== '23505') throw insertError;
+        if (insertError?.code === '23505') {
+          const { data: verified, error: verifyError } = await client.from('payments')
+            .select('id').eq('business_id', workspace.business.id)
+            .eq('idempotency_key', allocation.idempotencyKey).maybeSingle();
+          if (verifyError) throw verifyError;
+          if (!verified) throw insertError;
+        }
+      }
+
+      allocations = allocations.map((item, i) => i === index ? { ...item, synced: true } : item);
+      repayment = await updateLocalDebtPayment(repayment.id, { cloudAllocations: allocations });
+    }
+
+    await updateLocalDebtPayment(repayment.id, {
+      cloudSynced: true,
+      cloudBusinessId: workspace.business.id,
+      cloudCustomerId: customerId,
+      syncStatus: 'synced',
+    });
+    syncedCount += 1;
+  }
+
+  return {
+    syncedCount,
+    skippedCount,
+    totalPending: pending.length,
+    businessName: workspace.business.name,
   };
 }
