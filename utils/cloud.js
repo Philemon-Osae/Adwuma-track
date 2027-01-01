@@ -182,8 +182,16 @@ async function persistLocalSalePatch(localId, patch) {
 }
 
 async function ensureCloudCustomer(client, businessId, localSale, localCustomers) {
-  if (localSale.cloudCustomerId) return localSale.cloudCustomerId;
+  if (localSale.cloudCustomerId) {
+    if (localSale.cloudCustomerBusinessId !== businessId) throw new Error('This credit sale is linked to a customer in another cloud business. Switch to its original business before syncing.');
+    return localSale.cloudCustomerId;
+  }
   const localCustomer = localCustomers.find(item => item.id === localSale.customerId);
+  if (localCustomer?.cloudId) {
+    if (localCustomer.cloudBusinessId !== businessId) throw new Error('This customer is linked to another cloud business. Switch to that business before syncing.');
+    await persistLocalSalePatch(localSale.id, { cloudCustomerId: localCustomer.cloudId, cloudCustomerBusinessId: businessId });
+    return localCustomer.cloudId;
+  }
   const name = String(localCustomer?.name || localSale.customerName || '').trim();
   if (!name) throw new Error('Credit sale needs a customer name before it can sync.');
   const phone = String(localCustomer?.phone || '').trim() || null;
@@ -192,7 +200,7 @@ async function ensureCloudCustomer(client, businessId, localSale, localCustomers
       .select('id').eq('business_id', businessId).eq('phone', phone).limit(1);
     if (error) throw error;
     if (data?.[0]?.id) {
-      await persistLocalSalePatch(localSale.id, { cloudCustomerId: data[0].id });
+      await persistLocalSalePatch(localSale.id, { cloudCustomerId: data[0].id, cloudCustomerBusinessId: businessId });
       return data[0].id;
     }
   }
@@ -200,7 +208,7 @@ async function ensureCloudCustomer(client, businessId, localSale, localCustomers
     .select('id').eq('business_id', businessId).eq('full_name', name).limit(1);
   if (nameError) throw nameError;
   if (sameName?.[0]?.id) {
-    await persistLocalSalePatch(localSale.id, { cloudCustomerId: sameName[0].id });
+    await persistLocalSalePatch(localSale.id, { cloudCustomerId: sameName[0].id, cloudCustomerBusinessId: businessId });
     return sameName[0].id;
   }
   const { data, error } = await client.from('customers').insert({
@@ -217,7 +225,7 @@ async function ensureCloudCustomer(client, businessId, localSale, localCustomers
       : item);
     await AsyncStorage.setItem('@adwuma_track_customers_v1', JSON.stringify(updated));
   }
-  await persistLocalSalePatch(localSale.id, { cloudCustomerId: data.id });
+  await persistLocalSalePatch(localSale.id, { cloudCustomerId: data.id, cloudCustomerBusinessId: businessId });
   return data.id;
 }
 
@@ -244,6 +252,9 @@ export async function syncLocalSales() {
   let skippedCount = 0;
 
   for (const original of localSales) {
+    if (original.cloudBusinessId && original.cloudBusinessId !== workspace.business.id) {
+      throw new Error('Some saved sales are linked to a different cloud business. Switch to that business before syncing.');
+    }
     if (original.cloudSynced) { skippedCount += 1; continue; }
     if (!Array.isArray(original.items) || original.items.length === 0) {
       throw new Error('A saved sale has no item lines and cannot be uploaded.');
@@ -268,6 +279,7 @@ export async function syncLocalSales() {
         .select('id,status').eq('id', cloudSaleId).eq('business_id', workspace.business.id).maybeSingle();
       if (error) throw error;
       if (data) cloudStatus = data.status;
+      else throw new Error('A previously linked cloud sale could not be found. The local sale was left unchanged; contact support before retrying.');
     } else {
       const { data, error } = await client.from('sales')
         .select('id,status').eq('business_id', workspace.business.id)
