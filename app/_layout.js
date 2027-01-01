@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { startAutomaticSync } from '../utils/autoSync';
 import { supabase } from '../utils/supabase';
 import { acceptPendingBusinessInvitations } from '../utils/team';
@@ -81,12 +82,12 @@ export default function RootLayout() {
   }
 
   return (
-    <>
+    <SafeAreaProvider>
       <StatusBar style="dark" />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#F7FAF7' } }}>
         <Stack.Screen name="auth" />
         <Stack.Screen name="onboarding" />
       </Stack>
-    </>
+    </SafeAreaProvider>
   );
 }
