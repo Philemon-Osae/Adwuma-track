@@ -845,3 +845,243 @@ export async function syncLocalSuppliers() {
 
   return { supplierCount, purchaseCount, paymentCount, businessName: workspace.business.name, inventory: inventoryResult };
 }
+
+
+// Pull cloud records into this device without deleting or replacing local-only work.
+// Restored records carry cloud IDs so later syncs do not upload duplicates.
+async function fetchAllBusinessRows(client, table, businessId, orderColumn = 'created_at') {
+  const rows = [];
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await client.from(table).select('*')
+      .eq('business_id', businessId)
+      .order(orderColumn, { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    rows.push(...(data || []));
+    if (!data || data.length < pageSize) break;
+  }
+  return rows;
+}
+
+function mergeCloudRecords(localRows, incomingRows) {
+  const byCloudId = new Map(localRows.filter(item => item.cloudId).map(item => [item.cloudId, item]));
+  const result = [...localRows];
+  let added = 0;
+  let updated = 0;
+  for (const incoming of incomingRows) {
+    const existing = byCloudId.get(incoming.cloudId);
+    if (existing) {
+      const index = result.findIndex(item => item.id === existing.id);
+      // Only cloud-backed records are refreshed. Locally-created, unsynced records stay untouched.
+      result[index] = { ...existing, ...incoming, id: existing.id };
+      updated += 1;
+    } else {
+      result.push(incoming);
+      byCloudId.set(incoming.cloudId, incoming);
+      added += 1;
+    }
+  }
+  return { rows: result, added, updated };
+}
+
+async function mergeStorageRows(key, incomingRows) {
+  const raw = await AsyncStorage.getItem(key);
+  const localRows = raw ? JSON.parse(raw) : [];
+  const merged = mergeCloudRecords(localRows, incomingRows);
+  await AsyncStorage.setItem(key, JSON.stringify(merged.rows));
+  return { added: merged.added, updated: merged.updated, total: merged.rows.length };
+}
+
+export async function restoreCloudWorkspace() {
+  const client = requireSupabase();
+  const user = await getSignedInUser();
+  if (!user) throw new Error('Sign in before restoring cloud records.');
+  const workspace = await getCloudWorkspace();
+  if (!workspace.business) throw new Error('No cloud business is available for this account.');
+  const businessId = workspace.business.id;
+
+  // Fetch every dataset first. If any request fails, local storage is left untouched.
+  const [products, movements, customers, sales, expenses, suppliers, purchases, supplierPayments, saleItems, payments] = await Promise.all([
+    fetchAllBusinessRows(client, 'products', businessId),
+    fetchAllBusinessRows(client, 'stock_movements', businessId, 'occurred_at'),
+    fetchAllBusinessRows(client, 'customers', businessId),
+    fetchAllBusinessRows(client, 'sales', businessId, 'occurred_at'),
+    fetchAllBusinessRows(client, 'expenses', businessId, 'occurred_at'),
+    fetchAllBusinessRows(client, 'suppliers', businessId),
+    fetchAllBusinessRows(client, 'supplier_purchases', businessId, 'occurred_at'),
+    fetchAllBusinessRows(client, 'supplier_payments', businessId, 'paid_at'),
+    fetchAllBusinessRows(client, 'sale_items', businessId),
+    fetchAllBusinessRows(client, 'payments', businessId, 'paid_at'),
+  ]);
+
+  const localProducts = await getLocalProducts();
+  const productIds = new Map();
+  const quantityByProduct = new Map();
+  for (const movement of movements) {
+    const quantity = Number(movement.quantity_in_base ?? movement.quantity ?? 0);
+    const positive = ['purchase', 'opening_stock', 'adjustment_increase', 'sale_return'].includes(movement.movement_type);
+    const negative = ['sale', 'damage', 'adjustment_decrease'].includes(movement.movement_type);
+    if (positive || negative) quantityByProduct.set(movement.product_id,
+      (quantityByProduct.get(movement.product_id) || 0) + (positive ? quantity : -quantity));
+  }
+  const productRows = products.map(row => {
+    const localId = 'cloud-product-' + row.id;
+    productIds.set(row.id, localId);
+    const existing = localProducts.find(item => item.cloudId === row.id && item.cloudBusinessId === businessId);
+    return {
+      id: existing?.id || localId, cloudId: row.id, cloudBusinessId: businessId,
+      name: row.name, sku: row.sku || '', barcode: row.barcode || '',
+      unit: row.base_unit || 'piece', buyingPrice: Number(row.buying_price || 0),
+      sellingPrice: Number(row.selling_price || 0),
+      lowStockThreshold: Number(row.low_stock_threshold || 0),
+      quantity: Math.max(0, Number((quantityByProduct.get(row.id) || 0).toFixed(3))),
+      createdAt: row.created_at, updatedAt: row.updated_at,
+      syncStatus: 'synced', cloudSynced: true,
+    };
+  });
+  const productMerge = await mergeStorageRows(INVENTORY_KEY, productRows);
+
+  const customerRows = customers.map(row => ({
+    id: String(row.client_ref || ('cloud-customer-' + row.id)),
+    cloudId: row.id, cloudBusinessId: businessId,
+    name: row.full_name, phone: row.phone || '', note: row.notes || '',
+    email: '', address: '', createdAt: row.created_at, updatedAt: row.updated_at,
+    syncStatus: 'synced', cloudSynced: true,
+  }));
+  const customerMerge = await mergeStorageRows('@adwuma_track_customers_v1', customerRows);
+  const customerIds = new Map(customerRows.map(row => [row.cloudId, row.id]));
+
+  const supplierRows = suppliers.map(row => ({
+    id: 'cloud-supplier-' + row.id, cloudId: row.id, cloudClientRef: row.client_ref,
+    cloudBusinessId: businessId, name: row.name, phone: row.phone || '',
+    location: row.location || '', note: row.note || '',
+    createdAt: row.created_at, updatedAt: row.updated_at,
+    syncStatus: 'synced', cloudSynced: true,
+  }));
+  const supplierMerge = await mergeStorageRows('@adwuma_track_suppliers_v1', supplierRows);
+  const supplierIds = new Map(supplierRows.map(row => [row.cloudId, row.id]));
+
+  const expenseRows = expenses.map(row => ({
+    id: 'cloud-expense-' + row.id, cloudId: row.id, cloudBusinessId: businessId,
+    description: row.description, category: row.category, amount: Number(row.amount),
+    paymentMethod: row.payment_method === 'momo' ? 'MoMo' : 'Cash',
+    note: row.note || '', createdAt: row.occurred_at || row.created_at,
+    cloudIdempotencyKey: row.idempotency_key, cloudSynced: true, syncStatus: 'synced',
+  }));
+  const expenseMerge = await mergeStorageRows('@adwuma_track_expenses_v1', expenseRows);
+
+  const purchaseRows = purchases.map(row => ({
+    id: 'cloud-purchase-' + row.id, cloudId: row.id, cloudBusinessId: businessId,
+    supplierId: supplierIds.get(row.supplier_id) || ('cloud-supplier-' + row.supplier_id),
+    supplier: suppliers.find(item => item.id === row.supplier_id)?.name || '',
+    productId: productIds.get(row.product_id) || null, productName: row.product_name,
+    quantity: Number(row.quantity), unit: row.unit, unitCost: Number(row.unit_cost),
+    totalCost: Number(row.total_cost), amountPaid: Number(row.amount_paid),
+    balanceDue: Number(row.balance_due), paymentStatus: row.payment_status,
+    note: row.note || '', createdAt: row.occurred_at || row.created_at,
+    cloudIdempotencyKey: row.idempotency_key, cloudSynced: true, syncStatus: 'synced',
+  }));
+  const purchaseMerge = await mergeStorageRows('@adwuma_track_purchases_v1', purchaseRows);
+
+  const supplierPaymentRows = supplierPayments.map(row => ({
+    id: 'cloud-supplier-payment-' + row.id, cloudId: row.id, cloudBusinessId: businessId,
+    supplierId: supplierIds.get(row.supplier_id) || ('cloud-supplier-' + row.supplier_id),
+    supplierName: suppliers.find(item => item.id === row.supplier_id)?.name || '',
+    amount: Number(row.amount), method: row.payment_method === 'momo' ? 'MoMo' : 'Cash',
+    note: row.note || '', createdAt: row.paid_at,
+    cloudIdempotencyKey: row.idempotency_key, cloudSynced: true, syncStatus: 'synced',
+  }));
+  const supplierPaymentMerge = await mergeStorageRows('@adwuma_track_supplier_payments_v1', supplierPaymentRows);
+
+  const itemsBySale = new Map();
+  for (const item of saleItems) {
+    const group = itemsBySale.get(item.sale_id) || [];
+    group.push(item);
+    itemsBySale.set(item.sale_id, group);
+  }
+  const paymentsBySale = new Map();
+  for (const payment of payments) {
+    const group = paymentsBySale.get(payment.sale_id) || [];
+    group.push(payment);
+    paymentsBySale.set(payment.sale_id, group);
+  }
+  const creditSaleIds = new Set(sales.filter(row => Number(row.balance_due || 0) > 0.001 || row.payment_status === 'partial' || row.payment_status === 'unpaid').map(row => row.id));
+  const saleRows = sales.filter(row => row.status === 'completed').map(row => {
+    const salePayments = paymentsBySale.get(row.id) || [];
+    const isCredit = creditSaleIds.has(row.id);
+    const method = isCredit ? 'Credit' : (salePayments.some(p => p.payment_method === 'momo') ? 'MoMo' : 'Cash');
+    return {
+      id: 'cloud-sale-' + row.id, cloudSaleId: row.id, cloudIdempotencyKey: row.idempotency_key,
+      cloudBusinessId: businessId, cloudSynced: true, syncStatus: 'synced',
+      amount: Number(row.total_amount), total: Number(row.total_amount),
+      paymentMethod: method,
+      customerId: customerIds.get(row.customer_id) || null,
+      customerName: customers.find(item => item.id === row.customer_id)?.full_name || '',
+      note: row.notes || '', createdAt: row.occurred_at || row.created_at,
+      items: (itemsBySale.get(row.id) || []).map(item => ({
+        productId: productIds.get(item.product_id) || null,
+        productName: products.find(p => p.id === item.product_id)?.name || 'Product',
+        unit: item.unit_name || 'piece', quantity: Number(item.quantity),
+        unitPrice: Number(item.unit_price), unitCost: Number(item.unit_cost),
+        lineTotal: Number(item.line_total ?? Number(item.quantity) * Number(item.unit_price)),
+        costTotal: Number((Number(item.quantity) * Number(item.unit_cost)).toFixed(2)),
+      })),
+      returns: [],
+    };
+  });
+  const saleMerge = await mergeStorageRows(SALES_KEY, saleRows);
+
+  const debtPaymentRows = [];
+  for (const payment of payments) {
+    if (!creditSaleIds.has(payment.sale_id)) continue;
+    const sale = sales.find(row => row.id === payment.sale_id);
+    const localCustomerId = customerIds.get(sale?.customer_id) || null;
+    const customerName = customers.find(row => row.id === sale?.customer_id)?.full_name || 'Unnamed customer';
+    debtPaymentRows.push({
+      id: 'cloud-debt-payment-' + payment.id, cloudId: payment.id,
+      cloudBusinessId: businessId, cloudSynced: true, syncStatus: 'synced',
+      customerName, customerKey: customerName.trim().toLowerCase(), customerId: localCustomerId,
+      amount: Number(payment.amount), paymentMethod: payment.payment_method === 'momo' ? 'MoMo' : 'Cash',
+      note: payment.reference || '', createdAt: payment.paid_at,
+    });
+  }
+  const debtMerge = await mergeStorageRows('@adwuma_track_debt_payments_v1', debtPaymentRows);
+
+  // Stock movements are restored as history only; product quantity above is calculated from
+  // the cloud ledger, and these rows are marked synced to prevent a second stock deduction.
+  const movementRows = movements.map(row => {
+    const quantity = Number(row.quantity_in_base ?? row.quantity ?? 0);
+    const positive = ['purchase', 'opening_stock', 'adjustment_increase', 'sale_return'].includes(row.movement_type);
+    return {
+      id: 'cloud-movement-' + row.id, cloudId: row.id, cloudBusinessId: businessId,
+      productId: productIds.get(row.product_id) || null,
+      productName: products.find(p => p.id === row.product_id)?.name || 'Product',
+      type: row.movement_type, quantityDelta: positive ? quantity : -quantity,
+      quantityBefore: 0, quantityAfter: 0, note: row.note || '',
+      createdAt: row.occurred_at || row.created_at,
+      cloudSynced: true, cloudIdempotencyKey: row.idempotency_key,
+    };
+  });
+  const movementMerge = await mergeStorageRows(MOVEMENTS_KEY, movementRows);
+
+  return {
+    businessName: workspace.business.name,
+    restored: {
+      products: productMerge.added, customers: customerMerge.added,
+      suppliers: supplierMerge.added, sales: saleMerge.added,
+      expenses: expenseMerge.added, purchases: purchaseMerge.added,
+      supplierPayments: supplierPaymentMerge.added,
+      debtorPayments: debtMerge.added, stockMovements: movementMerge.added,
+    },
+    refreshed: {
+      products: productMerge.updated, customers: customerMerge.updated,
+      suppliers: supplierMerge.updated, sales: saleMerge.updated,
+      expenses: expenseMerge.updated, purchases: purchaseMerge.updated,
+      supplierPayments: supplierPaymentMerge.updated,
+      debtorPayments: debtMerge.updated, stockMovements: movementMerge.updated,
+    },
+    totalCloudRecords: products.length + movements.length + customers.length + sales.length +
+      expenses.length + suppliers.length + purchases.length + supplierPayments.length + saleItems.length + payments.length,
+  };
+}
