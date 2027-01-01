@@ -42,6 +42,7 @@ export default function TransfersScreen() {
     if (!product) return Alert.alert('Choose a product', 'Select the product to transfer.');
     if (!destinationBranchId) return Alert.alert('Choose destination', 'Select another branch.');
     if (!Number.isFinite(qty) || qty <= 0) return Alert.alert('Invalid quantity', 'Enter a quantity greater than zero.');
+    if (Math.abs(qty * 1000 - Math.round(qty * 1000)) > 1e-8) return Alert.alert('Invalid quantity precision', 'Use up to 3 decimal places for stock quantities.');
     setSaving(true);
     try {
       const target = destinations.find(item => item.id === destinationBranchId);
@@ -58,8 +59,8 @@ export default function TransfersScreen() {
       <View style={styles.route}><View style={styles.routeIcon}><Ionicons name="storefront-outline" size={20} color={GREEN}/></View><View style={{flex:1}}><Text style={styles.label}>FROM</Text><Text style={styles.branch}>{workspace.branch.name}</Text></View><Ionicons name="arrow-forward" size={20} color={GREEN}/></View>
       <Text style={styles.label}>DESTINATION BRANCH</Text>{destinations.map(item => <Pressable key={item.id} onPress={() => setDestinationBranchId(item.id)} style={[styles.option,destinationBranchId===item.id&&styles.selected]}><Text style={styles.optionText}>{item.name}</Text>{destinationBranchId===item.id?<Ionicons name="checkmark-circle" color={GREEN} size={20}/>:null}</Pressable>)}
       <Text style={styles.label}>PRODUCT</Text>{products.map(item => <Pressable key={item.id} onPress={() => setProductId(item.id)} style={[styles.option,productId===item.id&&styles.selected]}><View style={{flex:1}}><Text style={styles.optionText}>{item.name}</Text><Text style={styles.meta}>Available here: {item.quantity} {item.unit}</Text></View>{productId===item.id?<Ionicons name="checkmark-circle" color={GREEN} size={20}/>:null}</Pressable>)}
-      <Text style={styles.label}>QUANTITY TO TRANSFER</Text><TextInput value={quantity} onChangeText={setQuantity} keyboardType="decimal-pad" style={styles.input} placeholder="e.g. 5" placeholderTextColor="#98A59C"/>
-      <Text style={styles.label}>NOTE (OPTIONAL)</Text><TextInput value={note} onChangeText={setNote} style={styles.input} placeholder="Transfer reference or reason" placeholderTextColor="#98A59C"/>
+      <Text style={styles.label}>QUANTITY TO TRANSFER</Text><TextInput value={quantity} onChangeText={setQuantity} keyboardType="decimal-pad" accessibilityLabel="Quantity to transfer, up to three decimal places" style={styles.input} placeholder="e.g. 5" placeholderTextColor="#98A59C"/>
+      <Text style={styles.label}>NOTE (OPTIONAL)</Text><TextInput value={note} onChangeText={setNote} maxLength={240} accessibilityLabel="Optional transfer note" style={styles.input} placeholder="Transfer reference or reason" placeholderTextColor="#98A59C"/>
       <Pressable disabled={saving} onPress={submit} style={[styles.button,saving&&{opacity:.6}]}><Ionicons name="swap-horizontal" size={19} color="#FFF"/><Text style={styles.buttonText}>{saving?'Recording transfer…':'Record stock transfer'}</Text></Pressable>
       <View style={styles.notice}><Ionicons name="information-circle-outline" size={18} color="#8A6518"/><Text style={styles.noticeText}>Transfers are recorded locally as a paired stock-out and stock-in movement. When synced, Supabase updates each branch balance. Both branches must belong to the selected business.</Text></View>
     </>}
