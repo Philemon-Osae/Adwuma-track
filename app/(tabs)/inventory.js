@@ -113,10 +113,6 @@ export default function InventoryScreen() {
     const paid = purchaseAmountPaid.trim() === '' ? total : Number(purchaseAmountPaid);
     if (!Number.isFinite(paid) || paid < 0 || paid > total) return Alert.alert('Invalid amount paid', 'Enter an amount between zero and the total purchase cost.');
     if (paid < total && !supplier.trim()) return Alert.alert('Supplier required', 'Enter the supplier name when you are buying on credit.');
-    const total = Number((qty * cost).toFixed(2));
-    const paid = purchaseAmountPaid.trim() === '' ? total : Number(purchaseAmountPaid);
-    if (!Number.isFinite(paid) || paid < 0 || paid > total) return Alert.alert('Invalid amount paid', 'Enter an amount between zero and the total purchase cost.');
-    if (paid < total && !supplier.trim()) return Alert.alert('Supplier required', 'Enter the supplier name when you are buying on credit.');
     setSavingPurchase(true);
     try {
       const result = await recordLocalPurchase({ productId: product.id, quantity: qty, unitCost: cost, supplier, amountPaid: paid, note: purchaseNote });
