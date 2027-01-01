@@ -51,7 +51,7 @@ export default function TransfersScreen() {
     } catch (error) { Alert.alert('Transfer not completed', error.message || 'Please try again.'); }
     finally { setSaving(false); }
   }
-  return <ScrollView style={styles.page} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+  return <ScrollView style={styles.page} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
     <Text style={styles.eyebrow}>INVENTORY CONTROL</Text><Text style={styles.title}>Stock transfers</Text>
     <Text style={styles.subtitle}>Move stock between branches. The source branch is the currently selected branch.</Text>
     {!isSupabaseConfigured ? <View style={styles.notice}><Text style={styles.noticeText}>Connect Supabase to manage branch transfers.</Text></View> : loading ? <Text style={styles.body}>Loading branches and stock…</Text> : !workspace?.business || !workspace?.branch ? <View style={styles.notice}><Text style={styles.noticeText}>Connect a cloud business and select a branch before transferring stock.</Text></View> : destinations.length === 0 ? <View style={styles.notice}><Text style={styles.noticeText}>Add at least one more branch in Manage Branches before making a transfer.</Text></View> : <>
