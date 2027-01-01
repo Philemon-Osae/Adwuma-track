@@ -7,7 +7,8 @@
     "start": "expo start",
     "android": "expo start --android",
     "web": "expo start --web",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "ios": "expo start --ios"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
