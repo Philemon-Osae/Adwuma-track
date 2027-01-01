@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { adjustLocalStock, getLocalProducts, saveLocalProduct } from '../../utils/inventory';
 import { getLocalStockMovements } from '../../utils/stockMovements';
 import { getLocalPurchases, recordLocalPurchase } from '../../utils/purchases';
+import { syncLocalInventory } from '../../utils/cloud';
 
 const GREEN = '#00A651';
 const DARK = '#0A4D2E';
@@ -33,6 +34,7 @@ export default function InventoryScreen() {
   const [lowStock, setLowStock] = useState('5');
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [syncing, setSyncing] = useState(false);
 
   const loadProducts = useCallback(async () => {
     const [savedProducts, savedMovements, savedPurchases] = await Promise.all([getLocalProducts(), getLocalStockMovements(), getLocalPurchases()]);
@@ -114,6 +116,17 @@ export default function InventoryScreen() {
 
   const lowCount = products.filter(product => Number(product.quantity) <= Number(product.lowStockThreshold)).length;
 
+  const syncInventory = async () => {
+    setSyncing(true);
+    try {
+      const result = await syncLocalInventory();
+      await loadProducts();
+      Alert.alert('Inventory sync complete', `${result.productCount} new products and ${result.movementCount} stock movements uploaded for ${result.businessName}.`);
+    } catch (error) {
+      Alert.alert('Inventory not fully synced', error.message || 'Check your connection and cloud business setup, then try again.');
+    } finally { setSyncing(false); }
+  };
+
   return (
     <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -130,6 +143,11 @@ export default function InventoryScreen() {
           <View style={styles.stat}><Text style={styles.statValue}>{products.length}</Text><Text style={styles.statLabel}>Products</Text></View>
           <View style={styles.stat}><Text style={[styles.statValue, lowCount > 0 && { color: '#B7791F' }]}>{lowCount}</Text><Text style={styles.statLabel}>Low stock</Text></View>
         </View>
+
+        <Pressable disabled={syncing} style={styles.purchaseButton} onPress={syncInventory}>
+          <Ionicons name="cloud-upload-outline" size={19} color={DARK} />
+          <Text style={styles.purchaseButtonText}>{syncing ? 'Syncing inventory…' : 'Sync inventory to cloud'}</Text>
+        </Pressable>
 
         <Pressable style={styles.addButton} onPress={() => setShowForm(!showForm)}>
           <Ionicons name={showForm ? 'close' : 'add'} size={20} color="#FFFFFF" />
