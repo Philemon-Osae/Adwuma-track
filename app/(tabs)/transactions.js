@@ -1,12 +1,12 @@
 import { useCallback, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { getBusinessProfile } from '../../utils/business';
 import { buildReceiptHtml } from '../../utils/receipt';
-import { getLocalSales, recordSaleWithStock } from '../../utils/sales';
+import { getLocalSales, recordSaleWithStock, recordSaleReturn } from '../../utils/sales';
 import { getLocalProducts } from '../../utils/inventory';
 import { getLocalCustomers } from '../../utils/customers';
 import { syncLocalSales } from '../../utils/cloud';
@@ -36,6 +36,11 @@ export default function TransactionsScreen() {
   const [scannerVisible, setScannerVisible] = useState(false);
   const [businessProfile, setBusinessProfile] = useState(null);
   const [receiptBusyId, setReceiptBusyId] = useState(null);
+  const [returnSale, setReturnSale] = useState(null);
+  const [returnLineIndex, setReturnLineIndex] = useState(0);
+  const [returnQuantity, setReturnQuantity] = useState('1');
+  const [returnReason, setReturnReason] = useState('');
+  const [returning, setReturning] = useState(false);
 
   const loadData = useCallback(async () => {
     const [savedSales, savedProducts, savedCustomers, profile] = await Promise.all([getLocalSales(), getLocalProducts(), getLocalCustomers(), getBusinessProfile()]);
@@ -115,6 +120,21 @@ export default function TransactionsScreen() {
 
   const recordedTotal = sales.reduce((sum, sale) => sum + Number(sale.total ?? sale.amount ?? 0), 0);
 
+  const openReturn = sale => { setReturnSale(sale); setReturnLineIndex(0); setReturnQuantity('1'); setReturnReason(''); };
+
+  const submitReturn = async () => {
+    if (!returnSale) return;
+    setReturning(true);
+    try {
+      const result = await recordSaleReturn(returnSale.id, returnLineIndex, returnQuantity, returnReason);
+      setSales(current => current.map(item => String(item.id) === String(returnSale.id) ? result.sale : item));
+      setProducts(result.products);
+      setReturnSale(null);
+      Alert.alert('Return recorded', 'GH₵ ' + money(result.returnRecord.refundAmount) + (result.returnRecord.refundMethod === 'credit_adjustment' ? ' deducted from the customer debt.' : ' recorded as a refund due.') + ' Stock has been restored.');
+    } catch (error) { Alert.alert('Return not recorded', error.message || 'Please try again.'); }
+    finally { setReturning(false); }
+  };
+
   const handleReceipt = async (sale, action) => {
     setReceiptBusyId(String(sale.id));
     try {
@@ -144,6 +164,29 @@ export default function TransactionsScreen() {
   return (
     <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <Modal visible={!!returnSale} transparent animationType="slide" onRequestClose={() => setReturnSale(null)}>
+          <View style={styles.modalShade}><View style={styles.returnModal}>
+            <Text style={styles.cardTitle}>Record a sales return</Text>
+            <Text style={styles.returnHint}>Choose the item and quantity being returned. Stock will be added back.</Text>
+            {returnSale?.items?.map((line, index) => {
+              const already = (returnSale.returns || []).filter(item => Number(item.lineIndex) === index).reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+              const remaining = Math.max(0, Number(line.quantity || 0) - already);
+              return <Pressable key={index} disabled={remaining <= 0} onPress={() => { setReturnLineIndex(index); setReturnQuantity('1'); }} style={[styles.returnChoice, returnLineIndex === index && styles.returnChoiceActive, remaining <= 0 && styles.returnChoiceDisabled]}>
+                <View style={{ flex: 1 }}><Text style={styles.returnChoiceName}>{line.productName || 'Item'}</Text><Text style={styles.returnHint}>{remaining} {line.unit || ''} eligible · GH₵ {money(line.unitPrice)} each</Text></View>
+                <Ionicons name={returnLineIndex === index ? 'radio-button-on' : 'radio-button-off'} size={19} color={GREEN} />
+              </Pressable>;
+            })}
+            <Text style={styles.label}>QUANTITY TO RETURN</Text>
+            <TextInput value={returnQuantity} onChangeText={setReturnQuantity} keyboardType="decimal-pad" style={styles.input} placeholder="1" />
+            <Text style={styles.label}>REASON (OPTIONAL)</Text>
+            <TextInput value={returnReason} onChangeText={setReturnReason} style={styles.input} placeholder="e.g. Damaged item" />
+            <View style={styles.returnActions}>
+              <Pressable style={styles.cancelReturn} onPress={() => setReturnSale(null)}><Text style={styles.cancelReturnText}>Cancel</Text></Pressable>
+              <Pressable disabled={returning} style={[styles.confirmReturn, returning && styles.disabled]} onPress={submitReturn}><Text style={styles.confirmReturnText}>{returning ? 'Recording…' : 'Confirm return'}</Text></Pressable>
+            </View>
+            <Text style={styles.returnFoot}>Cash/MoMo returns are recorded as refunds due; credit returns reduce the customer's outstanding debt. Cloud return syncing is not enabled yet.</Text>
+          </View></View>
+        </Modal>
         <BarcodeScannerModal visible={scannerVisible} onClose={() => setScannerVisible(false)} onScanned={handleBarcodeScanned} title="Scan product for sale" />
         <View style={styles.header}>
           <View><Text style={styles.eyebrow}>DAILY RECORDS</Text><Text style={styles.title}>Sales & transactions</Text><Text style={styles.subtitle}>Choose products. Stock reduces when a sale is saved.</Text></View>
@@ -202,6 +245,7 @@ export default function TransactionsScreen() {
           <View style={styles.saleIcon}><Ionicons name={sale.paymentMethod === 'Credit' ? 'time-outline' : sale.paymentMethod === 'MoMo' ? 'phone-portrait-outline' : 'cash-outline'} size={19} color={GREEN} /></View>
           <View style={styles.saleInfo}><Text style={styles.saleMethod}>{sale.paymentMethod}{sale.customerName ? ' · ' + sale.customerName : ''}</Text><Text style={styles.saleDate}>{new Date(sale.createdAt).toLocaleString()}</Text><Text style={styles.pending}>{sale.items?.length || 0} product lines · {sale.cloudSynced ? 'Synced to cloud' : 'Pending cloud sync'}</Text>
             <View style={styles.receiptActions}>
+              <Pressable onPress={() => openReturn(sale)} style={styles.receiptButton}><Ionicons name="return-down-back-outline" size={13} color={DARK} /><Text style={styles.receiptButtonText}>Return items</Text></Pressable>
               <Pressable disabled={receiptBusyId === String(sale.id)} onPress={() => handleReceipt(sale, 'share')} style={styles.receiptButton}><Ionicons name="share-outline" size={13} color={DARK} /><Text style={styles.receiptButtonText}>{receiptBusyId === String(sale.id) ? 'Preparing…' : 'Share PDF'}</Text></Pressable>
               <Pressable disabled={receiptBusyId === String(sale.id)} onPress={() => handleReceipt(sale, 'print')} style={styles.receiptButton}><Ionicons name="print-outline" size={13} color={DARK} /><Text style={styles.receiptButtonText}>Print</Text></Pressable>
             </View>
@@ -231,5 +275,5 @@ const styles = StyleSheet.create({
   methods: { flexDirection: 'row', gap: 8 }, method: { flex: 1, borderWidth: 1, borderColor: '#DCE8DF', borderRadius: 11, paddingVertical: 12, alignItems: 'center' }, methodActive: { backgroundColor: '#E8F5E9', borderColor: GREEN }, methodText: { color: '#66746B', fontWeight: '700', fontSize: 12 }, methodTextActive: { color: DARK },
   saveButton: { backgroundColor: GREEN, borderRadius: 12, padding: 15, marginTop: 20, flexDirection: 'row', gap: 8, justifyContent: 'center', alignItems: 'center' }, saveText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' }, disabled: { opacity: 0.5 }, offlineHint: { color: '#63766A', fontSize: 10, textAlign: 'center', marginTop: 12 },
   empty: { backgroundColor: '#FFFFFF', borderRadius: 15, padding: 24, alignItems: 'center', borderWidth: 1, borderColor: '#E6EEE8' }, emptyTitle: { color: DARK, fontSize: 14, fontWeight: '800', marginTop: 10 }, emptyText: { color: '#849188', fontSize: 11, marginTop: 5 },
-  saleRow: { backgroundColor: '#FFFFFF', borderRadius: 14, padding: 13, marginBottom: 9, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#E6EEE8' }, saleIcon: { width: 39, height: 39, borderRadius: 12, backgroundColor: '#E8F5E9', alignItems: 'center', justifyContent: 'center', marginRight: 10 }, saleInfo: { flex: 1 }, receiptActions: { flexDirection: 'row', gap: 7, marginTop: 7, flexWrap: 'wrap' }, receiptButton: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#E8F5E9', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 6 }, receiptButtonText: { color: DARK, fontSize: 9, fontWeight: '800' }, saleMethod: { color: DARK, fontSize: 12, fontWeight: '800' }, saleDate: { color: '#849188', fontSize: 10, marginTop: 3 }, pending: { color: '#A07820', fontSize: 9, marginTop: 3 }, saleAmount: { color: DARK, fontSize: 13, fontWeight: '800', marginLeft: 6 }
+  saleRow: { backgroundColor: '#FFFFFF', borderRadius: 14, padding: 13, marginBottom: 9, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#E6EEE8' }, saleIcon: { width: 39, height: 39, borderRadius: 12, backgroundColor: '#E8F5E9', alignItems: 'center', justifyContent: 'center', marginRight: 10 }, modalShade: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' }, returnModal: { backgroundColor: '#FFFFFF', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 20, maxHeight: '88%' }, returnHint: { color: '#718078', fontSize: 10, marginTop: 5, lineHeight: 15 }, returnChoice: { flexDirection: 'row', alignItems: 'center', padding: 11, borderWidth: 1, borderColor: '#DCE8DF', borderRadius: 10, marginTop: 8 }, returnChoiceActive: { borderColor: GREEN, backgroundColor: '#E8F5E9' }, returnChoiceDisabled: { opacity: 0.4 }, returnChoiceName: { color: DARK, fontSize: 12, fontWeight: '800' }, returnActions: { flexDirection: 'row', gap: 9, marginTop: 17 }, cancelReturn: { flex: 1, padding: 13, borderRadius: 10, backgroundColor: '#EDF2EE', alignItems: 'center' }, cancelReturnText: { color: DARK, fontWeight: '800', fontSize: 12 }, confirmReturn: { flex: 1, padding: 13, borderRadius: 10, backgroundColor: GREEN, alignItems: 'center' }, confirmReturnText: { color: '#FFFFFF', fontWeight: '800', fontSize: 12 }, returnFoot: { color: '#9A762B', fontSize: 9, marginTop: 12, lineHeight: 14 }, saleInfo: { flex: 1 }, receiptActions: { flexDirection: 'row', gap: 7, marginTop: 7, flexWrap: 'wrap' }, receiptButton: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#E8F5E9', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 6 }, receiptButtonText: { color: DARK, fontSize: 9, fontWeight: '800' }, saleMethod: { color: DARK, fontSize: 12, fontWeight: '800' }, saleDate: { color: '#849188', fontSize: 10, marginTop: 3 }, pending: { color: '#A07820', fontSize: 9, marginTop: 3 }, saleAmount: { color: DARK, fontSize: 13, fontWeight: '800', marginLeft: 6 }
 });
