@@ -66,3 +66,8 @@ Sales now have a manual cloud sync workflow. It uploads draft sales, item lines 
 ## Low-stock notifications
 
 On the Inventory screen, enable daily low-stock alerts and grant notification permission. Adwuma Track schedules a local reminder for 6:00 AM when at least one product is at or below its configured low-stock threshold. The reminder is recalculated when stock is added, adjusted, purchased or sold, and when the Inventory screen is opened. Notifications are device-local; they do not require Supabase or internet access. Android may deliver best-effort scheduled notifications later than the exact minute depending on battery and system settings.
+
+
+## Product barcode scanning
+
+Products can store an optional barcode. Use the camera scanner when creating a product in Stock or selecting a product for a sale. Barcode values are checked for duplicates on the device and are unique per business in Supabase. The barcode is included in inventory cloud sync. Camera permission is requested when the scanner is opened; scanning uses Expo Camera and does not require an internet connection. Install dependencies with `npm install` after pulling the latest changes.
