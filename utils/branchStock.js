@@ -13,8 +13,13 @@ export async function getBranchStockQuantity(productId, branchId, legacyQuantity
   const map = await getBranchStockMap();
   const key = keyFor(productId, branchId);
   if (Object.prototype.hasOwnProperty.call(map, key)) return Number(map[key] || 0);
-  const hasAnyBalance = Object.keys(map).some(item => item.endsWith(':' + String(productId)));
-  const initial = hasAnyBalance ? 0 : Number(legacyQuantity || 0);
+  const defaultKey = keyFor(productId, null);
+  const hasCloudBranchBalance = Object.keys(map).some(item => item.endsWith(':' + String(productId)) && item !== defaultKey);
+  const hasLegacyBalance = Object.prototype.hasOwnProperty.call(map, defaultKey);
+  const initial = branchId && hasLegacyBalance && !hasCloudBranchBalance
+    ? Number(map[defaultKey] || 0)
+    : (Object.keys(map).some(item => item.endsWith(':' + String(productId))) ? 0 : Number(legacyQuantity || 0));
+  if (branchId && hasLegacyBalance && !hasCloudBranchBalance) delete map[defaultKey];
   map[key] = initial;
   await AsyncStorage.setItem(BRANCH_STOCK_KEY, JSON.stringify(map));
   return initial;
