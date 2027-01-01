@@ -3,7 +3,6 @@ import { INVENTORY_KEY } from './inventory';
 import { MOVEMENTS_KEY } from './stockMovements';
 import { refreshLowStockReminder } from './lowStockNotifications';
 import { findOrCreateLocalSupplier } from './suppliers';
-import { findOrCreateLocalSupplier } from './suppliers';
 
 const PURCHASES_KEY = '@adwuma_track_purchases_v1';
 
@@ -38,7 +37,6 @@ export async function recordLocalPurchase({ productId, quantity, unitCost, suppl
   const paid = amountPaid === undefined || amountPaid === null || amountPaid === '' ? totalCost : Number(amountPaid);
   if (!Number.isFinite(paid) || paid < 0 || paid > totalCost + 0.001) throw new Error('Amount paid must be between zero and the total purchase cost.');
   if (paid < totalCost && !String(supplier || '').trim()) throw new Error('Enter a supplier name when recording an unpaid purchase.');
-  const supplierRecord = await findOrCreateLocalSupplier(supplier);
   const totalCost = Number((qty * cost).toFixed(2));
   const paid = amountPaid === undefined || amountPaid === null || amountPaid === '' ? totalCost : Number(amountPaid);
   if (!Number.isFinite(paid) || paid < 0 || paid > totalCost + 0.001) throw new Error('Amount paid must be between zero and the total purchase cost.');
