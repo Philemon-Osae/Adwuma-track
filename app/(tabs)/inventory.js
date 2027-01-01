@@ -145,7 +145,8 @@ export default function InventoryScreen() {
     }
   };
 
-  const lowCount = products.filter(product => Number(product.quantity) <= Number(product.lowStockThreshold)).length;
+  const outOfStockCount = products.filter(product => Number(product.quantity) <= 0).length;
+  const lowCount = products.filter(product => Number(product.quantity) > 0 && Number(product.quantity) <= Number(product.lowStockThreshold)).length;
   const filteredProducts = products.filter(product => {
     const query = searchQuery.trim().toLowerCase();
     const matchesSearch = !query || [product.name, product.sku, product.barcode]
@@ -199,6 +200,7 @@ export default function InventoryScreen() {
         <View style={styles.stats}>
           <View style={styles.stat}><Text style={styles.statValue}>{products.length}</Text><Text style={styles.statLabel}>Products</Text></View>
           <View style={styles.stat}><Text style={[styles.statValue, lowCount > 0 && { color: '#B7791F' }]}>{lowCount}</Text><Text style={styles.statLabel}>Low stock</Text></View>
+          <View style={styles.stat}><Text style={[styles.statValue, outOfStockCount > 0 && { color: '#A33D32' }]}>{outOfStockCount}</Text><Text style={styles.statLabel}>Out of stock</Text></View>
         </View>
 
         <Pressable disabled={syncing} style={styles.purchaseButton} onPress={syncInventory}>
@@ -370,10 +372,10 @@ const styles = StyleSheet.create({
   title: { color: DARK, fontSize: 24, fontWeight: '800', marginTop: 5 },
   subtitle: { color: '#718078', fontSize: 12, marginTop: 5 },
   headerIcon: { width: 46, height: 46, borderRadius: 15, backgroundColor: '#E8F5E9', alignItems: 'center', justifyContent: 'center' },
-  stats: { flexDirection: 'row', gap: 10, marginBottom: 15 },
-  stat: { flex: 1, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E6EEE8', borderRadius: 14, padding: 14 },
-  statValue: { color: DARK, fontSize: 21, fontWeight: '800' },
-  statLabel: { color: '#7A887F', fontSize: 11, marginTop: 4 },
+  stats: { flexDirection: 'row', gap: 8, marginBottom: 15 },
+  stat: { flex: 1, minWidth: 0, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E6EEE8', borderRadius: 14, padding: 11 },
+  statValue: { color: DARK, fontSize: 19, fontWeight: '800' },
+  statLabel: { color: '#7A887F', fontSize: 10, marginTop: 4 },
   addButton: { backgroundColor: GREEN, borderRadius: 12, padding: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, marginBottom: 15 },
   addButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
   purchaseButton: { backgroundColor: '#E8F5E9', borderRadius: 12, padding: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, marginBottom: 15 },
