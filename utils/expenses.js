@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getLocalBranchContext } from './branchContext';
 
 const EXPENSES_KEY = '@adwuma_track_expenses_v1';
 
@@ -23,7 +24,9 @@ export async function saveLocalExpense(expense) {
   if (!Number.isFinite(amount) || amount <= 0) throw new Error('Expense amount must be greater than zero.');
   if (!expense.description?.trim()) throw new Error('Enter what the expense was for.');
   const current = await getLocalExpenses();
+  const branchContext = await getLocalBranchContext();
   const saved = {
+    ...branchContext,
     id: String(Date.now()),
     description: expense.description.trim(),
     category: expense.category || 'Other',
