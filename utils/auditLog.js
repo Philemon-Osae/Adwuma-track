@@ -5,13 +5,14 @@ export const AUDIT_LOGS_KEY = '@adwuma_track_audit_logs_v1';
 const MAX_LOCAL_EVENTS = 3000;
 function uuid() { return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.floor(Math.random() * 16); return (c === 'x' ? r : (r & 3) | 8).toString(16); }); }
 export async function getLocalAuditLogs() { try { const raw = await AsyncStorage.getItem(AUDIT_LOGS_KEY); return raw ? JSON.parse(raw) : []; } catch { return []; } }
-export async function appendAuditEvent({ action, entityType, entityId = null, summary, metadata = {}, occurredAt }) {
+export async function appendAuditEvent({ action, entityType, entityId = null, summary, metadata = {}, occurredAt, businessId, branchId }) {
  try {
   const context = await getLocalBranchContext();
-  if (!context.businessId) return null;
+  const eventBusinessId = businessId || context.businessId;
+  if (!eventBusinessId) return null;
   const client = requireSupabase();
   const { data } = await client.auth.getSession();
-  const event = { id: uuid(), clientEventId: uuid(), businessId: context.businessId, branchId: context.branchId || null,
+  const event = { id: uuid(), clientEventId: uuid(), businessId: eventBusinessId, branchId: branchId === undefined ? (context.branchId || null) : branchId,
    actorId: data?.session?.user?.id || null, action: String(action).slice(0,80), entityType: String(entityType).slice(0,60),
    entityId: entityId == null ? null : String(entityId).slice(0,120), summary: String(summary).slice(0,240),
    metadata: metadata && typeof metadata === 'object' ? metadata : {}, occurredAt: occurredAt || new Date().toISOString(), cloudSynced: false };
