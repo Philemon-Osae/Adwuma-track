@@ -1049,7 +1049,14 @@ export async function restoreCloudWorkspace() {
       note: payment.reference || '', createdAt: payment.paid_at,
     });
   }
-  const debtMerge = await mergeStorageRows('@adwuma_track_debt_payments_v1', debtPaymentRows);
+  const localDebtPayments = await getLocalDebtPayments();
+  const alreadyAllocatedKeys = new Set(localDebtPayments.flatMap(item =>
+    (item.cloudAllocations || []).map(allocation => allocation.idempotencyKey).filter(Boolean)
+  ));
+  const debtRowsToMerge = debtPaymentRows.filter(item =>
+    !item.cloudIdempotencyKey || !alreadyAllocatedKeys.has(item.cloudIdempotencyKey)
+  );
+  const debtMerge = await mergeStorageRows('@adwuma_track_debt_payments_v1', debtRowsToMerge);
 
   // Stock movements are restored as history only; product quantity above is calculated from
   // the cloud ledger, and these rows are marked synced to prevent a second stock deduction.
