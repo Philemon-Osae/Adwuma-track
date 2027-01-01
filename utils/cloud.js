@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { requireSupabase } from './supabase';
 import { getLocalProducts, INVENTORY_KEY } from './inventory';
-import { setBranchStockQuantities } from './branchStock';
+import { setBranchStockQuantities, BRANCH_STOCK_KEY } from './branchStock';
 import { getLocalStockMovements, MOVEMENTS_KEY } from './stockMovements';
 import { getLocalSales, SALES_KEY } from './sales';
 import { getLocalCustomers, updateLocalCustomerPatch } from './customers';
@@ -70,6 +70,7 @@ const LOCAL_WORKSPACE_KEYS = [
   '@adwuma_track_supplier_payments_v1',
   '@adwuma_track_purchases_v1',
   '@adwuma_track_business_profile_v1',
+  BRANCH_STOCK_KEY,
 ];
 const LOCAL_WORKSPACE_SNAPSHOT_PREFIX = '@adwuma_track_workspace_snapshot_v1:';
 
@@ -978,11 +979,13 @@ async function fetchAllBusinessRows(client, table, businessId, orderColumn = 'cr
   const rows = [];
   const pageSize = 500;
   for (let offset = 0; ; offset += pageSize) {
-    const { data, error } = await client.from(table).select('*')
-      .eq('business_id', businessId)
-      .order(orderColumn, { ascending: true })
-      .order('id', { ascending: true })
-      .range(offset, offset + pageSize - 1);
+    let query = client.from(table).select('*').eq('business_id', businessId);
+    if (table === 'stock_balances') {
+      query = query.order('branch_id', { ascending: true }).order('product_id', { ascending: true });
+    } else {
+      query = query.order(orderColumn, { ascending: true }).order('id', { ascending: true });
+    }
+    const { data, error } = await query.range(offset, offset + pageSize - 1);
     if (error) throw error;
     rows.push(...(data || []));
     if (!data || data.length < pageSize) break;
