@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const SALES_KEY = '@adwuma_track_sales_v1';
+export const SALES_KEY = '@adwuma_track_sales_v1';
 const INVENTORY_KEY = '@adwuma_track_inventory_v1';
 const MOVEMENTS_KEY = '@adwuma_track_stock_movements_v1';
 
