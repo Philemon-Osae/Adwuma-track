@@ -154,9 +154,10 @@ export default function ReportsScreen() {
     const sortedDebtPayments = [...payments].sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
     for (const payment of sortedDebtPayments) {
       let left = Number(payment.amount || 0);
-      const matching = creditSales.filter(sale => sale.customerId
-        ? sale.customerId === payment.customerId
-        : String(sale.customerName || '').trim().toLowerCase() === String(payment.customerName || '').trim().toLowerCase());
+      const paymentCustomerKey = payment.customerId || payment.customerKey || String(payment.customerName || '').trim().toLowerCase();
+      const matching = creditSales.filter(sale =>
+        (sale.customerId || String(sale.customerName || '').trim().toLowerCase()) === paymentCustomerKey
+      );
       for (const sale of matching) {
         if (left <= 0) break;
         const key = String(sale.id);
