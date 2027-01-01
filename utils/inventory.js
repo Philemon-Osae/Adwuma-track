@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { saveLocalStockMovement } from './stockMovements';
+import { refreshLowStockReminder } from './lowStockNotifications';
 
 export const INVENTORY_KEY = '@adwuma_track_inventory_v1';
 
@@ -29,6 +30,8 @@ export async function saveLocalProduct(product) {
       createdAt: product.createdAt || new Date().toISOString()
     });
   }
+  await refreshLowStockReminder().catch(() => {});
+  await refreshLowStockReminder().catch(() => {});
   return updated;
 }
 
