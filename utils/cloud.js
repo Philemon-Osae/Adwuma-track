@@ -3,7 +3,7 @@ import { requireSupabase } from './supabase';
 import { getLocalProducts, INVENTORY_KEY } from './inventory';
 import { getLocalStockMovements, MOVEMENTS_KEY } from './stockMovements';
 import { getLocalSales, SALES_KEY } from './sales';
-import { getLocalCustomers } from './customers';
+import { getLocalCustomers, updateLocalCustomerPatch } from './customers';
 import { getLocalDebtPayments, updateLocalDebtPayment } from './debts';
 import { getLocalExpenses, updateLocalExpense } from './expenses';
 
@@ -176,6 +176,86 @@ export async function syncLocalInventory() {
 }
 
 
+
+export async function syncLocalCustomers() {
+  const client = requireSupabase();
+  const user = await getSignedInUser();
+  if (!user) throw new Error('Sign in before syncing customers.');
+  const workspace = await getCloudWorkspace();
+  if (!workspace.business) throw new Error('Create a cloud business before syncing customers.');
+
+  const customers = await getLocalCustomers();
+  const pending = customers.filter(item => !item.cloudSynced || item.syncStatus === 'pending');
+  let syncedCount = 0;
+  let matchedCount = 0;
+
+  const normalizePhone = value => String(value || '').replace(/\\D/g, '');
+  for (const local of pending) {
+    if (local.cloudId && local.cloudBusinessId !== workspace.business.id) {
+      throw new Error('A customer is linked to another cloud business. Switch back to its original business before syncing.');
+    }
+
+    const payload = {
+      business_id: workspace.business.id,
+      client_ref: String(local.id),
+      full_name: String(local.name || '').trim(),
+      phone: String(local.phone || '').trim() || null,
+      notes: String(local.note || '').trim() || null,
+      is_active: true,
+    };
+    if (!payload.full_name) throw new Error('A customer without a name cannot be synced.');
+
+    let remoteId = local.cloudId || null;
+    if (remoteId) {
+      const { data: existing, error: lookupError } = await client.from('customers')
+        .select('id').eq('id', remoteId).eq('business_id', workspace.business.id).maybeSingle();
+      if (lookupError) throw lookupError;
+      if (!existing) throw new Error('A linked cloud customer could not be found. The local record was left unchanged.');
+    } else if (payload.phone) {
+      // Older credit-sale syncs may have created this customer before client_ref existed.
+      // Match by normalized phone to attach the existing row rather than duplicate it.
+      const { data: byPhone, error: phoneError } = await client.from('customers')
+        .select('id,phone').eq('business_id', workspace.business.id).not('phone', 'is', null);
+      if (phoneError) throw phoneError;
+      const match = (byPhone || []).find(item => normalizePhone(item.phone) === normalizePhone(payload.phone));
+      if (match) {
+        remoteId = match.id;
+        matchedCount += 1;
+      }
+    }
+
+    if (remoteId) {
+      const { data, error } = await client.from('customers')
+        .update({ ...payload, client_ref: String(local.id) })
+        .eq('id', remoteId).eq('business_id', workspace.business.id)
+        .select('id').single();
+      if (error) throw error;
+      remoteId = data.id;
+    } else {
+      const { data, error } = await client.from('customers')
+        .upsert(payload, { onConflict: 'business_id,client_ref' })
+        .select('id').single();
+      if (error) throw error;
+      remoteId = data.id;
+    }
+
+    await updateLocalCustomerPatch(local.id, {
+      cloudId: remoteId,
+      cloudBusinessId: workspace.business.id,
+      cloudSynced: true,
+      syncStatus: 'synced',
+    });
+    syncedCount += 1;
+  }
+
+  return {
+    syncedCount,
+    matchedCount,
+    totalPending: pending.length,
+    businessName: workspace.business.name,
+  };
+}
+
 async function persistLocalSalePatch(localId, patch) {
   const current = await getLocalSales();
   const updated = current.map(item => item.id === localId ? { ...item, ...patch } : item);
@@ -239,6 +319,7 @@ export async function syncLocalSales() {
   // Ensure products and non-sale stock movements exist first. Sale movements
   // are deliberately skipped here because the database creates them on completion.
   const inventoryResult = await syncLocalInventory();
+  await syncLocalCustomers();
   const workspace = await getCloudWorkspace();
   if (!workspace.business || !workspace.branch) {
     throw new Error('Create a cloud business and main branch before syncing sales.');
