@@ -118,7 +118,7 @@ export default function TransactionsScreen() {
     }
   };
 
-  const recordedTotal = sales.reduce((sum, sale) => sum + Number(sale.total ?? sale.amount ?? 0), 0);
+  const recordedTotal = sales.reduce((sum, sale) => sum + Number(sale.total ?? sale.amount ?? 0) - (sale.returns || []).reduce((returned, item) => returned + Number(item.refundAmount || 0), 0), 0);
 
   const openReturn = sale => { setReturnSale(sale); setReturnLineIndex(0); setReturnQuantity('1'); setReturnReason(''); };
 
@@ -250,7 +250,7 @@ export default function TransactionsScreen() {
               <Pressable disabled={receiptBusyId === String(sale.id)} onPress={() => handleReceipt(sale, 'print')} style={styles.receiptButton}><Ionicons name="print-outline" size={13} color={DARK} /><Text style={styles.receiptButtonText}>Print</Text></Pressable>
             </View>
           </View>
-          <Text style={styles.saleAmount}>GH₵ {money(sale.total ?? sale.amount)}</Text>
+          <Text style={styles.saleAmount}>GH₵ {money(Number(sale.total ?? sale.amount) - (sale.returns || []).reduce((sum, item) => sum + Number(item.refundAmount || 0), 0))}</Text>
         </View>)}
       </ScrollView>
     </KeyboardAvoidingView>
