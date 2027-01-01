@@ -45,3 +45,17 @@ Planning and foundation stage.
 ## Project Goal
 
 Build a reliable, professional mobile business management platform.
+
+## Supabase setup
+
+The app uses the Adwuma Track Supabase project for authentication and cloud business records.
+
+1. Install the project dependencies with `npm install`.
+2. Copy `.env.example` to a local file named `.env`.
+3. In Supabase, open Project Settings → API Keys and copy the Project URL and **publishable** key into the matching `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` entries.
+4. Never put a Supabase secret key or service-role key in the mobile app or a committed file.
+5. Restart Expo after changing environment variables with `npx expo start -c`.
+
+Phone sign-up uses SMS verification. Phone sign-in uses the phone number and password. The Supabase project must have Phone provider enabled and a working SMS provider configured.
+
+The local sales, inventory, expenses and debtor records are still stored on the device. Cloud sync for those records is a separate implementation step; the current cloud helpers cover authenticated business access only.
