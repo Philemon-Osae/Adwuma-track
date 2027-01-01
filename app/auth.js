@@ -11,13 +11,13 @@ const GREEN = '#00A651';
 const DARK = '#0A4D2E';
 
 function normalizeGhanaPhone(value) {
-  let input = String(value || '').replace(/[\\s()-]/g, '');
-  if (input.startsWith('00233')) input = `+${input.slice(2)}`;
-  else if (input.startsWith('233')) input = `+${input}`;
-  else if (input.startsWith('0') && input.length === 10) input = `+233${input.slice(1)}`;
+  let input = String(value || '').replace(/[\s()-]/g, '');
+  if (input.startsWith('00233')) input = \`+\${input.slice(2)}\`;
+  else if (input.startsWith('233')) input = \`+\${input}\`;
+  else if (input.startsWith('0') && input.length === 10) input = \`+233\${input.slice(1)}\`;
 
   // Ghana mobile numbers have 9 national digits after the +233 country code.
-  if (!/^\\+233[25]\\d{8}$/.test(input)) {
+  if (!/^\+233[25]\d{8}$/.test(input)) {
     throw new Error('Enter a valid Ghana mobile number, for example 0241234567 or +233241234567.');
   }
   return input;
