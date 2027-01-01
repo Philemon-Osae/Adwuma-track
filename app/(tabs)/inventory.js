@@ -24,6 +24,7 @@ export default function InventoryScreen() {
   const [purchaseProductId, setPurchaseProductId] = useState('');
   const [purchaseQuantity, setPurchaseQuantity] = useState('1');
   const [purchaseUnitCost, setPurchaseUnitCost] = useState('');
+  const [purchaseAmountPaid, setPurchaseAmountPaid] = useState('');
   const [supplier, setSupplier] = useState('');
   const [purchaseNote, setPurchaseNote] = useState('');
   const [savingPurchase, setSavingPurchase] = useState(false);
@@ -108,13 +109,17 @@ export default function InventoryScreen() {
     const cost = Number(purchaseUnitCost);
     if (!Number.isFinite(qty) || qty <= 0) return Alert.alert('Invalid quantity', 'Enter a quantity greater than zero.');
     if (purchaseUnitCost.trim() === '' || !Number.isFinite(cost) || cost < 0) return Alert.alert('Invalid unit cost', 'Enter the cost paid for one unit.');
+    const total = Number((qty * cost).toFixed(2));
+    const paid = purchaseAmountPaid.trim() === '' ? total : Number(purchaseAmountPaid);
+    if (!Number.isFinite(paid) || paid < 0 || paid > total) return Alert.alert('Invalid amount paid', 'Enter an amount between zero and the total purchase cost.');
+    if (paid < total && !supplier.trim()) return Alert.alert('Supplier required', 'Enter the supplier name when you are buying on credit.');
     setSavingPurchase(true);
     try {
-      const result = await recordLocalPurchase({ productId: product.id, quantity: qty, unitCost: cost, supplier, note: purchaseNote });
+      const result = await recordLocalPurchase({ productId: product.id, quantity: qty, unitCost: cost, supplier, amountPaid: paid, note: purchaseNote });
       setProducts(result.products);
       setMovements(result.movements);
       setPurchases(result.purchases);
-      setPurchaseQuantity('1'); setPurchaseUnitCost(''); setSupplier(''); setPurchaseNote('');
+      setPurchaseQuantity('1'); setPurchaseUnitCost(''); setPurchaseAmountPaid(''); setSupplier(''); setPurchaseNote('');
       setShowPurchaseForm(false);
       Alert.alert('Purchase recorded', `Added ${qty} ${product.unit || 'unit'} of ${product.name}. Stock is now ${result.purchase.quantity + Number(product.quantity || 0)}.`);
     } catch (error) {
@@ -232,7 +237,10 @@ export default function InventoryScreen() {
               <View style={styles.fieldHalf}><Text style={styles.label}>QUANTITY *</Text><TextInput value={purchaseQuantity} onChangeText={setPurchaseQuantity} keyboardType="decimal-pad" style={styles.input} /></View>
               <View style={styles.fieldHalf}><Text style={styles.label}>COST PER UNIT (GH₵) *</Text><TextInput value={purchaseUnitCost} onChangeText={setPurchaseUnitCost} keyboardType="decimal-pad" placeholder="0.00" style={styles.input} placeholderTextColor="#9AA69E" /></View>
             </View>
-            <Text style={styles.label}>SUPPLIER (OPTIONAL)</Text>
+            <Text style={styles.label}>AMOUNT PAID NOW (GH₵)</Text>
+            <TextInput value={purchaseAmountPaid} onChangeText={setPurchaseAmountPaid} keyboardType="decimal-pad" placeholder="Leave blank if fully paid" style={styles.input} placeholderTextColor="#9AA69E" />
+            <Text style={styles.purchaseHint}>Leave blank to mark the purchase fully paid. Enter a smaller amount to record supplier credit.</Text>
+            <Text style={styles.label}>SUPPLIER (OPTIONAL IF FULLY PAID)</Text>
             <TextInput value={supplier} onChangeText={setSupplier} placeholder="Supplier or market name" style={styles.input} placeholderTextColor="#9AA69E" />
             <Text style={styles.label}>NOTE / RECEIPT REFERENCE (OPTIONAL)</Text>
             <TextInput value={purchaseNote} onChangeText={setPurchaseNote} placeholder="Any useful purchase details" style={styles.input} placeholderTextColor="#9AA69E" />
@@ -243,7 +251,7 @@ export default function InventoryScreen() {
         <View style={styles.historyHeader}><Text style={styles.sectionTitle}>Recent purchases</Text><Text style={styles.count}>{purchases.length} records</Text></View>
         {purchases.length === 0 ? <View style={styles.historyEmpty}><Ionicons name="cart-outline" size={20} color="#8A968F" /><Text style={styles.historyEmptyText}>Supplier purchases and restocks will appear here.</Text></View> : purchases.slice(0, 5).map(purchase => <View key={purchase.id} style={styles.movementRow}>
           <View style={[styles.movementIcon, styles.movementIn]}><Ionicons name="cart-outline" size={17} color={DARK} /></View>
-          <View style={styles.movementInfo}><Text style={styles.movementName}>{purchase.productName} · {purchase.quantity} {purchase.unit}</Text><Text style={styles.movementMeta}>{purchase.supplier || 'Supplier not specified'} · {new Date(purchase.createdAt).toLocaleString()}</Text><Text style={styles.movementBalance}>Cost: GH₵ {money(purchase.totalCost)} · Unit: GH₵ {money(purchase.unitCost)}</Text></View>
+          <View style={styles.movementInfo}><Text style={styles.movementName}>{purchase.productName} · {purchase.quantity} {purchase.unit}</Text><Text style={styles.movementMeta}>{purchase.supplier || 'Supplier not specified'} · {new Date(purchase.createdAt).toLocaleString()}</Text><Text style={styles.movementBalance}>Cost: GH₵ {money(purchase.totalCost)} · Paid: GH₵ {money(purchase.amountPaid ?? purchase.totalCost)} · Due: GH₵ {money(purchase.balanceDue || 0)}</Text></View>
         </View>)}
 
         <View style={styles.listHeader}><Text style={styles.sectionTitle}>Your products</Text><Text style={styles.count}>{products.length}</Text></View>
