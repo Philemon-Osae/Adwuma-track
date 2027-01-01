@@ -300,7 +300,7 @@ export default function InventoryScreen() {
             <Text style={[styles.movementQty, { color: isIncrease ? GREEN : '#A34B40' }]}>{isIncrease ? '+' : ''}{movement.quantityDelta}</Text>
           </View>;
         })}
-        <Text style={styles.footer}>Inventory is stored on this device. Sales deduct stock automatically. Daily stock reminders run locally at 6:00 AM when enabled.</Text>
+        <Text style={styles.footer}>Stock quantity shown here belongs to the selected branch. Sales, purchases and adjustments update this branch only. Use Home → Transfer stock to move inventory between branches. Daily stock reminders run locally at 6:00 AM when enabled.</Text>
       </ScrollView>
     </KeyboardAvoidingView>
   );
