@@ -7,6 +7,7 @@ import { getLocalStockMovements } from '../../utils/stockMovements';
 import { getLocalPurchases, recordLocalPurchase } from '../../utils/purchases';
 import { syncLocalInventory } from '../../utils/cloud';
 import { areLowStockAlertsEnabled, enableLowStockAlerts, disableLowStockAlerts, refreshLowStockReminder } from '../../utils/lowStockNotifications';
+import BarcodeScannerModal from '../../components/BarcodeScannerModal';
 
 const GREEN = '#00A651';
 const DARK = '#0A4D2E';
@@ -28,6 +29,8 @@ export default function InventoryScreen() {
   const [savingPurchase, setSavingPurchase] = useState(false);
   const [name, setName] = useState('');
   const [sku, setSku] = useState('');
+  const [barcode, setBarcode] = useState('');
+  const [scannerVisible, setScannerVisible] = useState(false);
   const [unit, setUnit] = useState('piece');
   const [buyingPrice, setBuyingPrice] = useState('');
   const [sellingPrice, setSellingPrice] = useState('');
@@ -66,6 +69,7 @@ export default function InventoryScreen() {
         id: String(Date.now()),
         name: name.trim(),
         sku: sku.trim(),
+        barcode: barcode.trim() || null,
         unit: unit.trim() || 'piece',
         buyingPrice: buyingPrice.trim() ? Number(buy.toFixed(2)) : null,
         sellingPrice: Number(sell.toFixed(2)),
@@ -76,10 +80,10 @@ export default function InventoryScreen() {
       };
       const updated = await saveLocalProduct(product);
       setProducts(updated);
-      setName(''); setSku(''); setUnit('piece'); setBuyingPrice(''); setSellingPrice(''); setQuantity('0'); setLowStock('5'); setShowForm(false);
+      setName(''); setSku(''); setBarcode(''); setUnit('piece'); setBuyingPrice(''); setSellingPrice(''); setQuantity('0'); setLowStock('5'); setShowForm(false);
       Alert.alert('Product saved', 'The product is saved on this device. Sync inventory to cloud when you are online to back it up.');
-    } catch {
-      Alert.alert('Could not save product', 'Please try again.');
+    } catch (error) {
+      Alert.alert('Could not save product', error.message || 'Please try again.');
     } finally {
       setSaving(false);
     }
@@ -153,6 +157,7 @@ export default function InventoryScreen() {
   return (
     <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <BarcodeScannerModal visible={scannerVisible} onClose={() => setScannerVisible(false)} onScanned={value => { setBarcode(value); setScannerVisible(false); }} title="Scan product barcode" />
         <View style={styles.header}>
           <View>
             <Text style={styles.eyebrow}>PRODUCTS & STOCK</Text>
@@ -189,6 +194,11 @@ export default function InventoryScreen() {
             <TextInput value={name} onChangeText={setName} placeholder="e.g. Sugar" style={styles.input} placeholderTextColor="#9AA69E" />
             <Text style={styles.label}>SKU / PRODUCT CODE (OPTIONAL)</Text>
             <TextInput value={sku} onChangeText={setSku} placeholder="e.g. SUG-001" style={styles.input} placeholderTextColor="#9AA69E" autoCapitalize="characters" />
+            <Text style={styles.label}>BARCODE (OPTIONAL)</Text>
+            <View style={styles.barcodeRow}>
+              <TextInput value={barcode} onChangeText={setBarcode} placeholder="Scan or enter barcode" style={[styles.input, styles.barcodeInput]} placeholderTextColor="#9AA69E" autoCapitalize="none" />
+              <Pressable style={styles.scanButton} onPress={() => setScannerVisible(true)}><Ionicons name="barcode-outline" size={20} color={DARK} /><Text style={styles.scanButtonText}>Scan</Text></Pressable>
+            </View>
             <Text style={styles.label}>UNIT</Text>
             <TextInput value={unit} onChangeText={setUnit} placeholder="piece, kg, bag, crate..." style={styles.input} placeholderTextColor="#9AA69E" />
             <View style={styles.twoColumns}>
@@ -252,6 +262,7 @@ export default function InventoryScreen() {
                 <View style={styles.productDetails}>
                   <Text style={styles.productName}>{product.name}</Text>
                   <Text style={styles.productMeta}>{product.sku ? product.sku + ' · ' : ''}Per {product.unit}</Text>
+                  {product.barcode ? <Text style={styles.productMeta}>Barcode: {product.barcode}</Text> : null}
                 </View>
                 <View style={[styles.stockBadge, isLow && styles.lowBadge]}><Text style={[styles.stockBadgeText, isLow && styles.lowBadgeText]}>{isLow ? 'LOW STOCK' : 'IN STOCK'}</Text></View>
               </View>
@@ -308,6 +319,7 @@ const styles = StyleSheet.create({
   formTitle: { color: DARK, fontSize: 16, fontWeight: '800' },
   label: { color: '#68766E', fontSize: 9, fontWeight: '800', letterSpacing: 0.5, marginTop: 14, marginBottom: 7 },
   input: { borderWidth: 1, borderColor: '#DCE8DF', borderRadius: 10, padding: 12, color: DARK, fontSize: 13 },
+  barcodeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 }, barcodeInput: { flex: 1 }, scanButton: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#E8F5E9', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 13 }, scanButtonText: { color: DARK, fontSize: 11, fontWeight: '800' },
   twoColumns: { flexDirection: 'row', gap: 9 },
   fieldHalf: { flex: 1 },
   saveButton: { backgroundColor: DARK, borderRadius: 11, padding: 14, alignItems: 'center', marginTop: 19 },
