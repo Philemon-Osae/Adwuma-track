@@ -43,7 +43,7 @@ export function getDebtorBalances(sales = [], payments = []) {
     if (sale.paymentMethod !== 'Credit') continue;
     const name = String(sale.customerName || 'Unnamed customer').trim() || 'Unnamed customer';
     const key = sale.customerId || customerKey(name);
-    const current = grouped.get(key) || { key, name, creditTotal: 0, paidTotal: 0, count: 0, latest: sale.createdAt };
+    const current = grouped.get(key) || { key, name, customerId: sale.customerId || null, creditTotal: 0, paidTotal: 0, count: 0, latest: sale.createdAt };
     current.creditTotal += Number(sale.total ?? sale.amount ?? 0);
     current.count += 1;
     if (!current.latest || new Date(sale.createdAt) > new Date(current.latest)) current.latest = sale.createdAt;
