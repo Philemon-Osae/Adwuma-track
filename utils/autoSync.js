@@ -8,6 +8,7 @@ import {
   syncLocalSales,
   syncLocalExpenses,
   syncLocalDebtPayments,
+  syncLocalSuppliers,
 } from './cloud';
 
 let activeSync = null;
@@ -46,6 +47,7 @@ export async function runAutomaticSync({ force = false } = {}) {
       ['sales', syncLocalSales],
       ['expenses', syncLocalExpenses],
       ['repayments', syncLocalDebtPayments],
+      ['suppliers', syncLocalSuppliers],
     ];
 
     for (const [name, action] of stages) {
