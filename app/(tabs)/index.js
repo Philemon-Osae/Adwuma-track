@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { getLocalSales } from '../../utils/sales';
 import { getLocalProducts } from '../../utils/inventory';
 import { getLocalExpenses } from '../../utils/expenses';
+import { getLocalDebtPayments, getDebtorBalances } from '../../utils/debts';
 
 const GREEN = '#00A651';
 const DARK = '#0A4D2E';
@@ -20,11 +21,17 @@ export default function HomeScreen() {
   const [sales, setSales] = useState([]);
   const [products, setProducts] = useState([]);
   const [expenses, setExpenses] = useState([]);
-  useFocusEffect(useCallback(() => { getLocalSales().then(setSales); getLocalProducts().then(setProducts); getLocalExpenses().then(setExpenses); }, []));
+  const [debtPayments, setDebtPayments] = useState([]);
+  useFocusEffect(useCallback(() => {
+    getLocalSales().then(setSales);
+    getLocalProducts().then(setProducts);
+    getLocalExpenses().then(setExpenses);
+    getLocalDebtPayments().then(setDebtPayments);
+  }, []));
   const today = new Date().toDateString();
   const todaysSales = sales.filter(sale => new Date(sale.createdAt).toDateString() === today);
   const todayTotal = todaysSales.reduce((sum, sale) => sum + Number(sale.total ?? sale.amount ?? 0), 0);
-  const creditTotal = sales.filter(s => s.paymentMethod === 'Credit').reduce((sum, s) => sum + Number(s.total ?? s.amount ?? 0), 0);
+  const outstandingTotal = getDebtorBalances(sales, debtPayments).reduce((sum, debtor) => sum + debtor.balance, 0);
   const todayExpenses = expenses.filter(item => new Date(item.createdAt).toDateString() === today);
   const expenseTotal = todayExpenses.reduce((sum, item) => sum + Number(item.amount || 0), 0);
   const todayCostOfGoods = todaysSales.reduce((sum, sale) => sum + (sale.items || []).reduce((lineSum, line) => lineSum + Number(line.costTotal ?? (Number(line.quantity || 0) * Number(line.unitCost || 0))), 0), 0);
@@ -41,7 +48,7 @@ export default function HomeScreen() {
       <Metric label="Sales" value={`GH₵ ${money(todayTotal)}`} note={`${todaysSales.length} transactions`} icon="trending-up-outline" />
       <Metric label="Expenses" value={`GH₵ ${money(expenseTotal)}`} note={`${todayExpenses.length} records today`} icon="wallet-outline" />
       <Metric label="Estimated profit" value={`GH₵ ${money(estimatedProfit)}`} note="Sales − product cost − expenses" icon="analytics-outline" />
-      <Metric label="Outstanding debts" value={`GH₵ ${money(creditTotal)}`} note="Recorded credit sales (not repayments)" icon="people-outline" />
+      <Metric label="Outstanding debts" value={`GH₵ ${money(outstandingTotal)}`} note="Credit sales less repayments" icon="people-outline" />
       <Metric label="Low-stock products" value={String(lowStock)} note={`${products.length} products recorded`} icon="cube-outline" />
     </View>
     <Text style={styles.sectionTitle}>Quick actions</Text><View style={styles.actions}>
