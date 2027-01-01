@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { getLocalSales, recordSaleWithStock } from '../../utils/sales';
 import { getLocalProducts } from '../../utils/inventory';
 import { getLocalCustomers } from '../../utils/customers';
+import { syncLocalSales } from '../../utils/cloud';
 
 const GREEN = '#00A651';
 const DARK = '#0A4D2E';
@@ -26,6 +27,7 @@ export default function TransactionsScreen() {
   const [customer, setCustomer] = useState('');
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
+  const [syncing, setSyncing] = useState(false);
 
   const loadData = useCallback(async () => {
     const [savedSales, savedProducts, savedCustomers] = await Promise.all([getLocalSales(), getLocalProducts(), getLocalCustomers()]);
@@ -94,6 +96,18 @@ export default function TransactionsScreen() {
 
   const recordedTotal = sales.reduce((sum, sale) => sum + Number(sale.total ?? sale.amount ?? 0), 0);
 
+  const syncSales = async () => {
+    setSyncing(true);
+    try {
+      const result = await syncLocalSales();
+      await loadData();
+      Alert.alert('Sales sync complete', `${result.syncedCount} sales uploaded for ${result.businessName}.`);
+    } catch (error) {
+      Alert.alert('Sales not fully synced', error.message || 'Check your connection and cloud business setup, then try again.');
+      await loadData();
+    } finally { setSyncing(false); }
+  };
+
   return (
     <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -107,6 +121,8 @@ export default function TransactionsScreen() {
           <Text style={styles.summaryValue}>GH₵ {money(recordedTotal)}</Text>
           <Text style={styles.summaryFoot}>{sales.length} transactions · Local records</Text>
         </View>
+
+        <Pressable disabled={syncing} onPress={syncSales} style={[styles.syncButton, syncing && styles.disabled]}><Ionicons name="cloud-upload-outline" size={18} color={DARK} /><Text style={styles.syncButtonText}>{syncing ? 'Syncing sales…' : 'Sync sales to cloud'}</Text></Pressable>
 
         <View style={styles.formCard}>
           <Text style={styles.cardTitle}>Build your sale</Text>
@@ -141,13 +157,13 @@ export default function TransactionsScreen() {
           {method === 'Credit' && <><Text style={styles.label}>REGISTERED CUSTOMER (OPTIONAL)</Text>{customers.length > 0 && <View style={styles.productChoices}>{customers.map(item => <Pressable key={item.id} onPress={() => { setSelectedCustomerId(item.id); setCustomer(item.name); }} style={[styles.productChoice, selectedCustomerId === item.id && styles.productChoiceActive]}><Text style={[styles.choiceName, selectedCustomerId === item.id && styles.choiceNameActive]}>{item.name}</Text><Text style={styles.choiceMeta}>{item.phone || 'No phone number'}</Text></Pressable>)}</View>}<Text style={styles.label}>CUSTOMER NAME</Text><TextInput value={customer} onChangeText={value => { setCustomer(value); if (customers.find(item => item.id === selectedCustomerId)?.name !== value) setSelectedCustomerId(''); }} placeholder="Who owes this amount?" style={styles.input} placeholderTextColor="#A0AAA4" /></>}
           <Text style={styles.label}>NOTE (OPTIONAL)</Text><TextInput value={note} onChangeText={setNote} placeholder="Add a short description" style={styles.input} placeholderTextColor="#A0AAA4" />
           <Pressable disabled={saving || cart.length === 0} onPress={submitSale} style={[styles.saveButton, (saving || cart.length === 0) && styles.disabled]}><Ionicons name="checkmark-circle-outline" size={19} color="#FFFFFF" /><Text style={styles.saveText}>{saving ? 'Saving...' : 'Save sale & update stock'}</Text></Pressable>
-          <Text style={styles.offlineHint}><Ionicons name="cloud-offline-outline" size={13} color={DARK} /> Saved locally. Cloud sync is not connected yet.</Text>
+          <Text style={styles.offlineHint}><Ionicons name="cloud-offline-outline" size={13} color={DARK} /> Sales are saved locally first. Sync when you are online.</Text>
         </View>
 
         <Text style={[styles.cardTitle, { marginTop: 24, marginBottom: 12 }]}>Recent transactions</Text>
         {sales.length === 0 ? <View style={styles.empty}><Ionicons name="file-tray-outline" size={28} color="#8AA194" /><Text style={styles.emptyTitle}>No sales recorded yet</Text><Text style={styles.emptyText}>Your saved sales will appear here.</Text></View> : sales.map(sale => <View key={sale.id} style={styles.saleRow}>
           <View style={styles.saleIcon}><Ionicons name={sale.paymentMethod === 'Credit' ? 'time-outline' : sale.paymentMethod === 'MoMo' ? 'phone-portrait-outline' : 'cash-outline'} size={19} color={GREEN} /></View>
-          <View style={styles.saleInfo}><Text style={styles.saleMethod}>{sale.paymentMethod}{sale.customerName ? ' · ' + sale.customerName : ''}</Text><Text style={styles.saleDate}>{new Date(sale.createdAt).toLocaleString()}</Text><Text style={styles.pending}>{sale.items?.length || 0} product lines · Pending sync</Text></View>
+          <View style={styles.saleInfo}><Text style={styles.saleMethod}>{sale.paymentMethod}{sale.customerName ? ' · ' + sale.customerName : ''}</Text><Text style={styles.saleDate}>{new Date(sale.createdAt).toLocaleString()}</Text><Text style={styles.pending}>{sale.items?.length || 0} product lines · {sale.cloudSynced ? 'Synced to cloud' : 'Pending cloud sync'}</Text></View>
           <Text style={styles.saleAmount}>GH₵ {money(sale.total ?? sale.amount)}</Text>
         </View>)}
       </ScrollView>
@@ -160,7 +176,9 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 },
   eyebrow: { color: GREEN, fontSize: 10, fontWeight: '800', letterSpacing: 1 }, title: { color: DARK, fontSize: 23, fontWeight: '800', marginTop: 5 }, subtitle: { color: '#718078', fontSize: 12, marginTop: 5, maxWidth: 245 },
   headerIcon: { width: 46, height: 46, borderRadius: 15, backgroundColor: '#E8F5E9', alignItems: 'center', justifyContent: 'center' },
-  summary: { backgroundColor: DARK, borderRadius: 17, padding: 18, marginBottom: 17 }, summaryLabel: { color: '#C4E8D1', fontSize: 11, fontWeight: '600' }, summaryValue: { color: '#FFFFFF', fontSize: 26, fontWeight: '800', marginTop: 7 }, summaryFoot: { color: '#C4E8D1', fontSize: 11, marginTop: 5 },
+  summary: { backgroundColor: DARK, borderRadius: 17, padding: 18, marginBottom: 12 },
+  syncButton: { backgroundColor: '#E8F5E9', borderWidth: 1, borderColor: '#CBE7D2', borderRadius: 12, padding: 13, marginBottom: 15, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8 },
+  syncButtonText: { color: DARK, fontSize: 12, fontWeight: '800' }, summaryLabel: { color: '#C4E8D1', fontSize: 11, fontWeight: '600' }, summaryValue: { color: '#FFFFFF', fontSize: 26, fontWeight: '800', marginTop: 7 }, summaryFoot: { color: '#C4E8D1', fontSize: 11, marginTop: 5 },
   formCard: { backgroundColor: '#FFFFFF', borderRadius: 17, padding: 16, borderWidth: 1, borderColor: '#E6EEE8' }, cardTitle: { color: DARK, fontSize: 16, fontWeight: '800' },
   label: { color: '#68766E', fontSize: 10, fontWeight: '800', letterSpacing: 0.6, marginTop: 17, marginBottom: 8 },
   productChoices: { gap: 8 }, productChoice: { borderWidth: 1, borderColor: '#DCE8DF', borderRadius: 11, padding: 11 }, productChoiceActive: { borderColor: GREEN, backgroundColor: '#E8F5E9' }, productUnavailable: { opacity: 0.4 }, choiceName: { color: DARK, fontSize: 12, fontWeight: '800' }, choiceNameActive: { color: DARK }, choiceMeta: { color: '#718078', fontSize: 10, marginTop: 4 },
