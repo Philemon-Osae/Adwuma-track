@@ -63,8 +63,8 @@ export async function adjustLocalStock(productId, difference, reason = 'Manual a
     : item
   );
   await AsyncStorage.setItem(INVENTORY_KEY, JSON.stringify(updated));
-  await setBranchStockQuantity(productId, context.branchId, after);
   try {
+    await setBranchStockQuantity(productId, context.branchId, after);
     await saveLocalStockMovement({
       id: `adjust-${Date.now()}-${productId}`,
       productId,
