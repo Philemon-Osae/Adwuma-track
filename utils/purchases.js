@@ -37,10 +37,6 @@ export async function recordLocalPurchase({ productId, quantity, unitCost, suppl
   const paid = amountPaid === undefined || amountPaid === null || amountPaid === '' ? totalCost : Number(amountPaid);
   if (!Number.isFinite(paid) || paid < 0 || paid > totalCost + 0.001) throw new Error('Amount paid must be between zero and the total purchase cost.');
   if (paid < totalCost && !String(supplier || '').trim()) throw new Error('Enter a supplier name when recording an unpaid purchase.');
-  const totalCost = Number((qty * cost).toFixed(2));
-  const paid = amountPaid === undefined || amountPaid === null || amountPaid === '' ? totalCost : Number(amountPaid);
-  if (!Number.isFinite(paid) || paid < 0 || paid > totalCost + 0.001) throw new Error('Amount paid must be between zero and the total purchase cost.');
-  if (paid < totalCost && !String(supplier || '').trim()) throw new Error('Enter a supplier name when recording an unpaid purchase.');
   const supplierRecord = await findOrCreateLocalSupplier(supplier);
   const now = new Date().toISOString();
   const id = 'purchase-' + Date.now();
