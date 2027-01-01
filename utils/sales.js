@@ -3,6 +3,7 @@ import { refreshLowStockReminder } from './lowStockNotifications';
 import { getLocalBranchContext } from './branchContext';
 import { getLocalProducts } from './inventory';
 import { getBranchStockQuantity, setBranchStockQuantities, setBranchStockQuantity } from './branchStock';
+import { appendAuditEvent } from './auditLog';
 
 function getBranchFields(record) { return { businessId: record.businessId || null, branchId: record.branchId || null }; }
 
@@ -101,6 +102,7 @@ export async function recordSaleWithStock(sale) {
     else await AsyncStorage.setItem(MOVEMENTS_KEY, movementsRaw);
     throw error;
   }
+  await appendAuditEvent({ action: 'sale_created', entityType: 'sale', entityId: sale.id, summary: 'Recorded a ' + sale.paymentMethod + ' sale for GH₵ ' + Number(sale.total ?? sale.amount ?? 0).toFixed(2), metadata: { amount: Number(sale.total ?? sale.amount ?? 0), paymentMethod: sale.paymentMethod, itemCount: (sale.items || []).length }, occurredAt: sale.createdAt });
   await refreshLowStockReminder().catch(() => {});
   return { sales: updatedSales, products: updatedProducts, movements: updatedMovements };
 }
@@ -158,6 +160,7 @@ export async function recordSaleReturn(saleId, lineIndex, quantity, reason = '')
     if (movementsRaw == null) await AsyncStorage.removeItem(MOVEMENTS_KEY); else await AsyncStorage.setItem(MOVEMENTS_KEY, movementsRaw);
     throw error;
   }
+  await appendAuditEvent({ action: 'sale_returned', entityType: 'sale_return', entityId: record.id, summary: 'Recorded a return of ' + qty + ' ' + (line.unit || 'units') + ' for GH₵ ' + refundAmount.toFixed(2), metadata: { amount: refundAmount, quantity: qty, saleId: String(saleId) }, occurredAt: record.createdAt });
   await refreshLowStockReminder().catch(() => {});
   return { sale: updatedSales.find(item => String(item.id) === String(saleId)), products: updatedProducts, returnRecord: record };
 }
