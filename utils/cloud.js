@@ -10,6 +10,56 @@ import { getLocalSuppliers, getLocalSupplierPayments, updateLocalSupplierPatch, 
 import { getLocalPurchases, updateLocalPurchasePatch } from './purchases';
 
 export const ACTIVE_BUSINESS_KEY = '@adwuma_track_active_business_v1';
+export const ACTIVE_BRANCH_KEY_PREFIX = '@adwuma_track_active_branch_v1:';
+
+export async function getActiveBranchId(businessId) {
+  if (!businessId) return null;
+  return AsyncStorage.getItem(ACTIVE_BRANCH_KEY_PREFIX + businessId);
+}
+
+export async function setActiveBranchId(businessId, branchId) {
+  if (!businessId || !branchId) throw new Error('Choose a business and branch first.');
+  const client = requireSupabase();
+  const { data, error } = await client.from('branches')
+    .select('id').eq('id', branchId).eq('business_id', businessId).eq('is_active', true).maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error('That branch is unavailable for the selected business.');
+  await AsyncStorage.setItem(ACTIVE_BRANCH_KEY_PREFIX + businessId, branchId);
+  return branchId;
+}
+
+export async function createCloudBranch({ businessId, name, code = '', address = '', phone = '' }) {
+  const client = requireSupabase();
+  const user = await getSignedInUser();
+  if (!user) throw new Error('Sign in before adding a branch.');
+  if (!businessId) throw new Error('Connect a cloud business first.');
+  const cleanName = String(name || '').trim();
+  if (!cleanName) throw new Error('Enter a branch name.');
+  const { data, error } = await client.from('branches').insert({
+    business_id: businessId, name: cleanName,
+    code: String(code || '').trim() || null,
+    address: String(address || '').trim() || null,
+    phone: String(phone || '').trim() || null,
+    is_main: false, is_active: true
+  }).select('id, business_id, name, code, address, phone, is_main, is_active, created_at').single();
+  if (error) throw error;
+  return data;
+}
+
+export async function updateCloudBranch(branchId, businessId, patch) {
+  const client = requireSupabase();
+  const allowed = {};
+  if (patch.name !== undefined) allowed.name = String(patch.name).trim();
+  if (patch.code !== undefined) allowed.code = String(patch.code).trim() || null;
+  if (patch.address !== undefined) allowed.address = String(patch.address).trim() || null;
+  if (patch.phone !== undefined) allowed.phone = String(patch.phone).trim() || null;
+  if (patch.is_active !== undefined) allowed.is_active = Boolean(patch.is_active);
+  const { data, error } = await client.from('branches').update(allowed)
+    .eq('id', branchId).eq('business_id', businessId)
+    .select('id, business_id, name, code, address, phone, is_main, is_active, created_at').single();
+  if (error) throw error;
+  return data;
+}
 const LOCAL_WORKSPACE_KEYS = [
   INVENTORY_KEY, MOVEMENTS_KEY, SALES_KEY,
   '@adwuma_track_expenses_v1',
@@ -121,12 +171,18 @@ export async function getCloudWorkspace() {
   const business = businesses.find(item => item.id === activeId) || businesses[0];
   if (business.id !== activeId) await setActiveBusinessId(business.id);
   const { data: branches, error } = await client.from('branches')
-    .select('id, name, is_main, is_active')
+    .select('id, business_id, name, code, address, phone, is_main, is_active')
     .eq('business_id', business.id)
     .eq('is_active', true)
-    .order('is_main', { ascending: false });
+    .order('is_main', { ascending: false }).order('name', { ascending: true });
   if (error) throw error;
-  return { businesses, business, branch: (branches || [])[0] || null };
+  const available = branches || [];
+  const savedBranchId = await getActiveBranchId(business.id);
+  const branch = available.find(item => item.id === savedBranchId) || available[0] || null;
+  if (branch && branch.id !== savedBranchId) {
+    await AsyncStorage.setItem(ACTIVE_BRANCH_KEY_PREFIX + business.id, branch.id);
+  }
+  return { businesses, business, branches: available, branch };
 }
 
 function makeUuid() {
