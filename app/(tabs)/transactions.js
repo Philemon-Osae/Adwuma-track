@@ -33,6 +33,7 @@ export default function TransactionsScreen() {
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const saleSubmitLock = useRef(false);
+  const returnSubmitLock = useRef(false);
   const [syncing, setSyncing] = useState(false);
   const [scannerVisible, setScannerVisible] = useState(false);
   const [businessProfile, setBusinessProfile] = useState(null);
@@ -139,7 +140,8 @@ export default function TransactionsScreen() {
   const openReturn = sale => { setReturnSale(sale); setReturnLineIndex(0); setReturnQuantity('1'); setReturnReason(''); };
 
   const submitReturn = async () => {
-    if (!returnSale) return;
+    if (!returnSale || returnSubmitLock.current) return;
+    returnSubmitLock.current = true;
     setReturning(true);
     try {
       const result = await recordSaleReturn(returnSale.id, returnLineIndex, returnQuantity, returnReason);
@@ -148,7 +150,7 @@ export default function TransactionsScreen() {
       setReturnSale(null);
       Alert.alert('Return recorded', 'GH₵ ' + money(result.returnRecord.refundAmount) + (result.returnRecord.refundMethod === 'credit_adjustment' ? ' deducted from the customer debt.' : ' recorded as a refund due.') + ' Stock has been restored.');
     } catch (error) { Alert.alert('Return not recorded', error.message || 'Please try again.'); }
-    finally { setReturning(false); }
+    finally { returnSubmitLock.current = false; setReturning(false); }
   };
 
   const handleReceipt = async (sale, action) => {
