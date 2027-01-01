@@ -185,6 +185,19 @@ export async function getCloudWorkspace() {
   return { businesses, business, branches: available, branch };
 }
 
+
+async function resolveRecordBranchId(client, record, workspace) {
+  if (!record?.branchId) return workspace.branch.id;
+  if (record.businessId && record.businessId !== workspace.business.id) {
+    throw new Error('This offline record belongs to a different cloud business. Switch to its original business before syncing.');
+  }
+  const { data, error } = await client.from('branches').select('id')
+    .eq('id', record.branchId).eq('business_id', workspace.business.id).maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error('The branch originally assigned to an offline record is no longer available in this business. The record was not moved to another branch.');
+  return record.branchId;
+}
+
 function makeUuid() {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
     const r = Math.floor(Math.random() * 16);
@@ -266,7 +279,7 @@ export async function syncLocalInventory() {
     }
     const movementPayload = {
       business_id: workspace.business.id,
-      branch_id: workspace.branch.id,
+      branch_id: await resolveRecordBranchId(client, original, workspace),
       product_id: productId,
       movement_type: movementType,
       quantity,
