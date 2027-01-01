@@ -25,6 +25,7 @@ export default function InventoryScreen() {
   const [purchaseQuantity, setPurchaseQuantity] = useState('1');
   const [purchaseUnitCost, setPurchaseUnitCost] = useState('');
   const [purchaseAmountPaid, setPurchaseAmountPaid] = useState('');
+  const [purchaseAmountPaid, setPurchaseAmountPaid] = useState('');
   const [supplier, setSupplier] = useState('');
   const [purchaseNote, setPurchaseNote] = useState('');
   const [savingPurchase, setSavingPurchase] = useState(false);
@@ -109,6 +110,10 @@ export default function InventoryScreen() {
     const cost = Number(purchaseUnitCost);
     if (!Number.isFinite(qty) || qty <= 0) return Alert.alert('Invalid quantity', 'Enter a quantity greater than zero.');
     if (purchaseUnitCost.trim() === '' || !Number.isFinite(cost) || cost < 0) return Alert.alert('Invalid unit cost', 'Enter the cost paid for one unit.');
+    const total = Number((qty * cost).toFixed(2));
+    const paid = purchaseAmountPaid.trim() === '' ? total : Number(purchaseAmountPaid);
+    if (!Number.isFinite(paid) || paid < 0 || paid > total) return Alert.alert('Invalid amount paid', 'Enter an amount between zero and the total purchase cost.');
+    if (paid < total && !supplier.trim()) return Alert.alert('Supplier required', 'Enter the supplier name when you are buying on credit.');
     const total = Number((qty * cost).toFixed(2));
     const paid = purchaseAmountPaid.trim() === '' ? total : Number(purchaseAmountPaid);
     if (!Number.isFinite(paid) || paid < 0 || paid > total) return Alert.alert('Invalid amount paid', 'Enter an amount between zero and the total purchase cost.');
