@@ -10,9 +10,9 @@ export async function appendAuditEvent({ action, entityType, entityId = null, su
   const context = await getLocalBranchContext();
   if (!context.businessId) return null;
   const client = requireSupabase();
-  const { data } = await client.auth.getUser();
+  const { data } = await client.auth.getSession();
   const event = { id: uuid(), clientEventId: uuid(), businessId: context.businessId, branchId: context.branchId || null,
-   actorId: data?.user?.id || null, action: String(action).slice(0,80), entityType: String(entityType).slice(0,60),
+   actorId: data?.session?.user?.id || null, action: String(action).slice(0,80), entityType: String(entityType).slice(0,60),
    entityId: entityId == null ? null : String(entityId).slice(0,120), summary: String(summary).slice(0,240),
    metadata: metadata && typeof metadata === 'object' ? metadata : {}, occurredAt: occurredAt || new Date().toISOString(), cloudSynced: false };
   const rows = await getLocalAuditLogs();
