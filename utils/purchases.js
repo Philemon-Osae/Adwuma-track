@@ -5,6 +5,7 @@ import { refreshLowStockReminder } from './lowStockNotifications';
 import { findOrCreateLocalSupplier } from './suppliers';
 import { getLocalBranchContext } from './branchContext';
 import { setBranchStockQuantity } from './branchStock';
+import { appendAuditEvent } from './auditLog';
 
 const PURCHASES_KEY = '@adwuma_track_purchases_v1';
 
@@ -79,6 +80,7 @@ export async function recordLocalPurchase({ productId, quantity, unitCost, suppl
     ]);
     throw error;
   }
+  await appendAuditEvent({ action: 'purchase_recorded', entityType: 'purchase', entityId: id, summary: 'Purchased ' + qty + ' ' + (product.unit || 'units') + ' of ' + product.name + ' for GH₵ ' + totalCost.toFixed(2), metadata: { amount: totalCost, quantity: qty, amountPaid: paid, productId } , occurredAt: now });
   await refreshLowStockReminder().catch(() => {});
   return { products: updatedProducts, purchases: [purchase, ...purchases], movements: [movement, ...movements], purchase };
 }
