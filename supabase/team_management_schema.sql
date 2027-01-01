@@ -13,7 +13,7 @@ drop policy if exists "Owners and admins can read invitations" on public.busines
 create policy "Owners and admins can read invitations" on public.business_invitations for select to authenticated using((select private.has_business_role(business_id,array['owner','admin'])));
 revoke all on public.business_invitations from anon,public; grant select on public.business_invitations to authenticated;
 drop policy if exists "Members can read team profiles" on public.profiles;
-create policy "Members can read team profiles" on public.profiles for select to authenticated using(exists(select 1 from public.business_members viewer join public.business_members target on target.business_id=viewer.business_id where viewer.user_id=(select auth.uid()) and viewer.status='active' and target.user_id=profiles.id and target.status='active'));
+create policy "Members can read team profiles" on public.profiles for select to authenticated using(exists(select 1 from public.business_members viewer join public.business_members target on target.business_id=viewer.business_id where viewer.user_id=(select auth.uid()) and viewer.status='active' and target.user_id=profiles.id));
 
 create or replace function public.create_business_invitation(p_business_id uuid,p_phone text,p_role text)
 returns table(invitation_id uuid,phone_last9 text,invited_role text,expires_at timestamptz)
