@@ -32,6 +32,10 @@
     },
     "web": {
       "bundler": "metro"
+    },
+    "ios": {
+      "bundleIdentifier": "com.philemonosae.adwumatrack",
+      "supportsTablet": true
     }
   }
 }
