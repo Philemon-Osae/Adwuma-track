@@ -52,6 +52,7 @@ export function getDebtorBalances(sales = [], payments = []) {
     const key = sale.customerId || customerKey(name);
     const current = grouped.get(key) || { key, name, customerId: sale.customerId || null, creditTotal: 0, paidTotal: 0, count: 0, latest: sale.createdAt };
     current.creditTotal += Number(sale.total ?? sale.amount ?? 0);
+    current.returnedTotal = (current.returnedTotal || 0) + (sale.returns || []).reduce((sum, item) => sum + Number(item.refundAmount || 0), 0);
     current.count += 1;
     if (!current.latest || new Date(sale.createdAt) > new Date(current.latest)) current.latest = sale.createdAt;
     grouped.set(key, current);
@@ -63,6 +64,6 @@ export function getDebtorBalances(sales = [], payments = []) {
   }
   return Array.from(grouped.values()).map(item => ({
     ...item,
-    balance: Math.max(0, Number((item.creditTotal - item.paidTotal).toFixed(2)))
+    balance: Math.max(0, Number((item.creditTotal - (item.returnedTotal || 0) - item.paidTotal).toFixed(2)))
   })).sort((a, b) => b.balance - a.balance);
 }
