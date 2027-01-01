@@ -917,7 +917,7 @@ export async function restoreCloudWorkspace() {
     fetchAllBusinessRows(client, 'payments', businessId, 'paid_at'),
   ]);
 
-  const localProducts = await getLocalProducts();
+  const [localProducts, localCustomers, localSuppliers] = await Promise.all([getLocalProducts(), getLocalCustomers(), getLocalSuppliers()]);
   const productIds = new Map();
   const quantityByProduct = new Map();
   for (const movement of movements) {
@@ -928,9 +928,9 @@ export async function restoreCloudWorkspace() {
       (quantityByProduct.get(movement.product_id) || 0) + (positive ? quantity : -quantity));
   }
   const productRows = products.map(row => {
-    const localId = 'cloud-product-' + row.id;
-    productIds.set(row.id, localId);
     const existing = localProducts.find(item => item.cloudId === row.id && item.cloudBusinessId === businessId);
+    const localId = existing?.id || ('cloud-product-' + row.id);
+    productIds.set(row.id, localId);
     return {
       id: existing?.id || localId, cloudId: row.id, cloudBusinessId: businessId,
       name: row.name, sku: row.sku || '', barcode: row.barcode || '',
@@ -945,7 +945,7 @@ export async function restoreCloudWorkspace() {
   const productMerge = await mergeStorageRows(INVENTORY_KEY, productRows);
 
   const customerRows = customers.map(row => ({
-    id: String(row.client_ref || ('cloud-customer-' + row.id)),
+    id: localCustomers.find(item => item.cloudId === row.id && item.cloudBusinessId === businessId)?.id || String(row.client_ref || ('cloud-customer-' + row.id)),
     cloudId: row.id, cloudBusinessId: businessId,
     name: row.full_name, phone: row.phone || '', note: row.notes || '',
     email: '', address: '', createdAt: row.created_at, updatedAt: row.updated_at,
@@ -955,7 +955,7 @@ export async function restoreCloudWorkspace() {
   const customerIds = new Map(customerRows.map(row => [row.cloudId, row.id]));
 
   const supplierRows = suppliers.map(row => ({
-    id: 'cloud-supplier-' + row.id, cloudId: row.id, cloudClientRef: row.client_ref,
+    id: localSuppliers.find(item => item.cloudId === row.id && item.cloudBusinessId === businessId)?.id || ('cloud-supplier-' + row.id), cloudId: row.id, cloudClientRef: row.client_ref,
     cloudBusinessId: businessId, name: row.name, phone: row.phone || '',
     location: row.location || '', note: row.note || '',
     createdAt: row.created_at, updatedAt: row.updated_at,
