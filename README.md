@@ -18,7 +18,7 @@ To make business management simple, accessible and reliable for every trader.
 - Expense tracking
 - Financial reports
 - Offline transactions
-- Manual cloud backup for inventory and sales (initial sync workflows)
+- Manual cloud sync for inventory, sales and debtor repayments
 
 ## Technology Stack
 
@@ -40,7 +40,7 @@ Ghana Cedi (GH₵)
 
 ## Development Status
 
-Frontend foundation and local business modules are in place. Phone authentication, cloud business linking, manual inventory backup and manual sales sync workflows are implemented; live device verification is still pending.
+Frontend foundation and local business modules are in place. Phone authentication, cloud business linking, manual inventory backup, sales sync and debtor repayment sync workflows are implemented; live device verification is still pending.
 
 ## Project Goal
 
