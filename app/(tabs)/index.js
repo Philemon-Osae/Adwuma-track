@@ -6,6 +6,7 @@ import { getLocalSales } from '../../utils/sales';
 import { getLocalProducts } from '../../utils/inventory';
 import { getLocalExpenses } from '../../utils/expenses';
 import { getLocalDebtPayments, getDebtorBalances } from '../../utils/debts';
+import { getBusinessProfile } from '../../utils/business';
 
 const GREEN = '#00A651';
 const DARK = '#0A4D2E';
@@ -22,11 +23,13 @@ export default function HomeScreen() {
   const [products, setProducts] = useState([]);
   const [expenses, setExpenses] = useState([]);
   const [debtPayments, setDebtPayments] = useState([]);
+  const [business, setBusiness] = useState({ name: 'My Business', type: '', location: '' });
   useFocusEffect(useCallback(() => {
     getLocalSales().then(setSales);
     getLocalProducts().then(setProducts);
     getLocalExpenses().then(setExpenses);
     getLocalDebtPayments().then(setDebtPayments);
+    getBusinessProfile().then(setBusiness);
   }, []));
   const today = new Date().toDateString();
   const todaysSales = sales.filter(sale => new Date(sale.createdAt).toDateString() === today);
@@ -39,7 +42,7 @@ export default function HomeScreen() {
   const lowStock = products.filter(p => Number(p.quantity || 0) <= Number(p.lowStockThreshold || 0)).length;
   return <ScrollView style={styles.page} contentContainerStyle={styles.content}>
     <View style={styles.header}><View><Text style={styles.eyebrow}>YOUR BUSINESS. YOUR MONEY.</Text><Text style={styles.heading}>Good day 👋</Text><Text style={styles.subheading}>Here is your business overview.</Text></View><Pressable style={styles.avatar}><Ionicons name="notifications-outline" size={22} color={DARK} /></Pressable></View>
-    <View style={styles.businessCard}><View><Text style={styles.businessCaption}>CURRENT BUSINESS</Text><Text style={styles.businessName}>My Business</Text><Text style={styles.businessHint}>Set up your shop details to get started</Text></View><View style={styles.businessMark}><Ionicons name="storefront-outline" size={25} color="#FFFFFF" /></View></View>
+    <View style={styles.businessCard}><View><Text style={styles.businessCaption}>CURRENT BUSINESS</Text><Text style={styles.businessName}>{business.name || 'My Business'}</Text><Text style={styles.businessHint}>{business.type || business.location || 'Your business overview'}</Text></View><View style={styles.businessMark}><Ionicons name="storefront-outline" size={25} color="#FFFFFF" /></View></View>
     <ImageBackground source={{ uri: 'https://images.unsplash.com/photo-1768734831381-39336657aae9?auto=format&fit=crop&fm=jpg&ixid=NHwxMjA3fDA%3D&ixlib=rb-4.1.0&q=60&w=3000' }} imageStyle={styles.marketImage} style={styles.marketBanner}>
       <View style={styles.marketOverlay}><Text style={styles.marketEyebrow}>BUILT FOR GHANAIAN TRADERS</Text><Text style={styles.marketTitle}>A clearer view of your shop.</Text><Text style={styles.marketCopy}>Keep sales, stock and customer debts in one place.</Text></View>
     </ImageBackground>
