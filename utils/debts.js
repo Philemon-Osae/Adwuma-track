@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const DEBT_PAYMENTS_KEY = '@adwuma_track_debt_payments_v1';
+export const DEBT_PAYMENTS_KEY = '@adwuma_track_debt_payments_v1';
 
 function customerKey(name) {
   return String(name || 'Unnamed customer').trim().toLowerCase();
@@ -13,6 +13,13 @@ export async function getLocalDebtPayments() {
   } catch {
     return [];
   }
+}
+
+export async function updateLocalDebtPayment(id, patch) {
+  const payments = await getLocalDebtPayments();
+  const updated = payments.map(item => item.id === id ? { ...item, ...patch } : item);
+  await AsyncStorage.setItem(DEBT_PAYMENTS_KEY, JSON.stringify(updated));
+  return updated.find(item => item.id === id) || null;
 }
 
 export async function recordDebtPayment(payment) {
