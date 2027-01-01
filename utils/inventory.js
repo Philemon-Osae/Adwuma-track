@@ -3,6 +3,7 @@ import { saveLocalStockMovement } from './stockMovements';
 import { refreshLowStockReminder } from './lowStockNotifications';
 import { getLocalBranchContext } from './branchContext';
 import { getBranchStockQuantity, setBranchStockQuantity } from './branchStock';
+import { appendAuditEvent } from './auditLog';
 
 export const INVENTORY_KEY = '@adwuma_track_inventory_v1';
 
@@ -43,6 +44,8 @@ export async function saveLocalProduct(product) {
       createdAt: product.createdAt || new Date().toISOString()
     });
   }
+  await appendAuditEvent({ action: 'product_created', entityType: 'product', entityId: product.id, summary: 'Added product ' + product.name + ' with opening stock of ' + Number(product.quantity || 0), metadata: { quantity: Number(product.quantity || 0), unit: product.unit || 'piece' }, occurredAt: product.createdAt });
+  await appendAuditEvent({ action: 'stock_adjusted', entityType: 'product', entityId: productId, summary: 'Adjusted ' + product.name + ' stock by ' + actualDelta + ' ' + (product.unit || 'units'), metadata: { quantityBefore: before, quantityAfter: after, quantityDelta: actualDelta, reason: String(reason || '').slice(0, 100) } });
   await refreshLowStockReminder().catch(() => {});
   return updated;
 }
