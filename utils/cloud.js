@@ -6,6 +6,8 @@ import { getLocalSales, SALES_KEY } from './sales';
 import { getLocalCustomers, updateLocalCustomerPatch } from './customers';
 import { getLocalDebtPayments, updateLocalDebtPayment } from './debts';
 import { getLocalExpenses, updateLocalExpense } from './expenses';
+import { getLocalSuppliers, getLocalSupplierPayments, updateLocalSupplierPatch, updateLocalSupplierPaymentPatch } from './suppliers';
+import { getLocalPurchases, updateLocalPurchasePatch } from './purchases';
 
 export const ACTIVE_BUSINESS_KEY = '@adwuma_track_active_business_v1';
 
@@ -693,4 +695,153 @@ export async function syncLocalExpenses() {
     totalPending: pending.length,
     businessName: workspace.business.name,
   };
+}
+
+
+export async function syncLocalSuppliers() {
+  const client = requireSupabase();
+  const user = await getSignedInUser();
+  if (!user) throw new Error('Sign in before syncing suppliers.');
+  const inventoryResult = await syncLocalInventory();
+  const workspace = await getCloudWorkspace();
+  if (!workspace.business || !workspace.branch) throw new Error('Create a cloud business before syncing supplier accounts.');
+
+  let suppliers = await getLocalSuppliers();
+  const purchases = await getLocalPurchases();
+  let payments = await getLocalSupplierPayments();
+  let supplierCount = 0;
+  let purchaseCount = 0;
+  let paymentCount = 0;
+  const supplierIds = new Map();
+
+  for (const original of suppliers) {
+    if (original.cloudBusinessId && original.cloudBusinessId !== workspace.business.id) {
+      throw new Error('A supplier is linked to another cloud business. Switch to its original business before syncing.');
+    }
+    let clientRef = original.cloudClientRef;
+    if (!clientRef) {
+      clientRef = makeUuid();
+      await updateLocalSupplierPatch(original.id, { cloudClientRef: clientRef, cloudBusinessId: workspace.business.id, syncStatus: 'pending' });
+    }
+    let remoteId = original.cloudId || null;
+    if (remoteId) {
+      const { data: existing, error } = await client.from('suppliers').select('id')
+        .eq('id', remoteId).eq('business_id', workspace.business.id).maybeSingle();
+      if (error) throw error;
+      if (!existing) throw new Error('A linked cloud supplier could not be found. Check the active business before retrying.');
+    } else {
+      const { data: existing, error } = await client.from('suppliers').select('id')
+        .eq('business_id', workspace.business.id).eq('client_ref', clientRef).maybeSingle();
+      if (error) throw error;
+      if (existing) remoteId = existing.id;
+      else {
+        const { data, error: insertError } = await client.from('suppliers').insert({
+          business_id: workspace.business.id, client_ref: clientRef,
+          name: String(original.name || '').trim(),
+          phone: original.phone || null, location: original.location || null,
+          note: original.note || null, created_by: user.id,
+        }).select('id').single();
+        if (insertError && insertError.code !== '23505') throw insertError;
+        if (insertError?.code === '23505') {
+          const { data: verified, error: verifyError } = await client.from('suppliers').select('id')
+            .eq('business_id', workspace.business.id).eq('client_ref', clientRef).maybeSingle();
+          if (verifyError) throw verifyError;
+          if (!verified) throw insertError;
+          remoteId = verified.id;
+        } else remoteId = data.id;
+      }
+    }
+    await updateLocalSupplierPatch(original.id, {
+      cloudId: remoteId, cloudClientRef: clientRef,
+      cloudBusinessId: workspace.business.id, cloudSynced: true, syncStatus: 'synced',
+    });
+    supplierIds.set(original.id, remoteId);
+    supplierCount += 1;
+  }
+
+  const localProducts = await getLocalProducts();
+  for (const original of purchases) {
+    if (!original.supplierId || original.cloudSynced) continue;
+    if (original.cloudBusinessId && original.cloudBusinessId !== workspace.business.id) {
+      throw new Error('A purchase is linked to another cloud business. Switch to its original business before syncing.');
+    }
+    const supplier = suppliers.find(item => item.id === original.supplierId);
+    const supplierId = supplierIds.get(original.supplierId) || supplier?.cloudId;
+    if (!supplierId) throw new Error('Sync the supplier directory before syncing its purchases.');
+    const product = localProducts.find(item => item.id === original.productId);
+    if (product?.cloudBusinessId && product.cloudBusinessId !== workspace.business.id) {
+      throw new Error('A purchase product belongs to another cloud business.');
+    }
+    let key = original.cloudIdempotencyKey;
+    if (!key) {
+      key = makeUuid();
+      await updateLocalPurchasePatch(original.id, { cloudIdempotencyKey: key, cloudBusinessId: workspace.business.id, syncStatus: 'pending' });
+    }
+    const { data: existing, error: lookupError } = await client.from('supplier_purchases').select('id')
+      .eq('business_id', workspace.business.id).eq('idempotency_key', key).maybeSingle();
+    if (lookupError) throw lookupError;
+    if (!existing) {
+      const total = Number(original.totalCost || 0);
+      const paid = Number(original.amountPaid ?? total);
+      const payload = {
+        business_id: workspace.business.id, branch_id: workspace.branch.id,
+        supplier_id: supplierId, product_id: product?.cloudId || null,
+        product_name: String(original.productName || product?.name || 'Stock purchase'),
+        quantity: Number(original.quantity), unit: String(original.unit || 'piece'),
+        unit_cost: Number(original.unitCost || 0), total_cost: total,
+        amount_paid: paid, balance_due: Number(original.balanceDue ?? Math.max(0, total - paid)),
+        payment_status: original.paymentStatus || (paid >= total ? 'paid' : paid > 0 ? 'part_paid' : 'unpaid'),
+        note: original.note || null, idempotency_key: key, created_by: user.id,
+        occurred_at: original.createdAt || new Date().toISOString(),
+      };
+      const { error: insertError } = await client.from('supplier_purchases').insert(payload);
+      if (insertError && insertError.code !== '23505') throw insertError;
+      if (insertError?.code === '23505') {
+        const { data: verified, error: verifyError } = await client.from('supplier_purchases').select('id')
+          .eq('business_id', workspace.business.id).eq('idempotency_key', key).maybeSingle();
+        if (verifyError) throw verifyError;
+        if (!verified) throw insertError;
+      }
+    }
+    await updateLocalPurchasePatch(original.id, { cloudSynced: true, cloudBusinessId: workspace.business.id, cloudIdempotencyKey: key, syncStatus: 'synced' });
+    purchaseCount += 1;
+  }
+
+  payments = await getLocalSupplierPayments();
+  for (const original of payments) {
+    if (original.cloudSynced) continue;
+    if (original.cloudBusinessId && original.cloudBusinessId !== workspace.business.id) {
+      throw new Error('A supplier payment is linked to another cloud business. Switch to its original business before syncing.');
+    }
+    const supplierId = supplierIds.get(original.supplierId) || suppliers.find(item => item.id === original.supplierId)?.cloudId;
+    if (!supplierId) throw new Error('Sync the supplier directory before syncing its payments.');
+    let key = original.cloudIdempotencyKey;
+    if (!key) {
+      key = makeUuid();
+      await updateLocalSupplierPaymentPatch(original.id, { cloudIdempotencyKey: key, cloudBusinessId: workspace.business.id, syncStatus: 'pending' });
+    }
+    const { data: existing, error: lookupError } = await client.from('supplier_payments').select('id')
+      .eq('business_id', workspace.business.id).eq('idempotency_key', key).maybeSingle();
+    if (lookupError) throw lookupError;
+    if (!existing) {
+      const { error: insertError } = await client.from('supplier_payments').insert({
+        business_id: workspace.business.id, branch_id: workspace.branch.id,
+        supplier_id: supplierId, amount: Number(original.amount),
+        payment_method: original.method === 'MoMo' ? 'momo' : 'cash',
+        note: original.note || null, idempotency_key: key, created_by: user.id,
+        paid_at: original.createdAt || new Date().toISOString(),
+      });
+      if (insertError && insertError.code !== '23505') throw insertError;
+      if (insertError?.code === '23505') {
+        const { data: verified, error: verifyError } = await client.from('supplier_payments').select('id')
+          .eq('business_id', workspace.business.id).eq('idempotency_key', key).maybeSingle();
+        if (verifyError) throw verifyError;
+        if (!verified) throw insertError;
+      }
+    }
+    await updateLocalSupplierPaymentPatch(original.id, { cloudSynced: true, cloudBusinessId: workspace.business.id, cloudIdempotencyKey: key, syncStatus: 'synced' });
+    paymentCount += 1;
+  }
+
+  return { supplierCount, purchaseCount, paymentCount, businessName: workspace.business.name, inventory: inventoryResult };
 }
