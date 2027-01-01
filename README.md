@@ -86,3 +86,8 @@ From a saved sale, choose **Return items**, select a sold line and enter a quant
 ## Suppliers and purchase payables
 
 The Suppliers screen maintains a local supplier directory and calculates outstanding balances from stock purchases, amounts paid at purchase time, and later Cash/MoMo payments. When recording a stock purchase, leave **Amount paid now** blank to mark it fully paid, or enter a smaller amount to record a payable. A supplier name is required for purchases with an unpaid balance. Later payments cannot exceed the outstanding balance. Supplier records and payments are stored on this device and are not synced to Supabase yet.
+
+
+### Supplier cloud sync
+
+Supplier records, stock purchase payable records and later Cash/MoMo supplier payments can be synchronized to the active Supabase business. Open **Suppliers & Payables** and tap **Sync to cloud**, or use Sync Center. Sync uploads inventory first so purchase rows can reference cloud products, then uploads suppliers, purchase records and supplier payments. Each record receives a persisted idempotency key so retries do not duplicate cloud rows. Supplier tables use business-member read policies and owner/admin/manager write policies. Supplier records and payments remain available offline on the device. The database setup is in `supabase/supplier_sync_schema.sql`. Existing local purchases created before supplier tracking that do not have a supplier link are not uploaded as supplier payables.
