@@ -74,7 +74,7 @@ export default function DebtorsScreen() {
   }
 
   return (
-    <ScrollView style={styles.page} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <ScrollView style={styles.page} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
       <Text style={styles.eyebrow}>CREDIT MANAGEMENT</Text>
       <Text style={styles.title}>Customer debts</Text>
       <Text style={styles.subtitle}>Track outstanding balances and record partial or full repayments.</Text>
