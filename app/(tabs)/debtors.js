@@ -21,6 +21,8 @@ export default function DebtorsScreen() {
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [debtorQuery, setDebtorQuery] = useState('');
+  const [balanceFilter, setBalanceFilter] = useState('Owing');
 
   const refresh = useCallback(async () => {
     const [sales, savedPayments] = await Promise.all([getLocalSales(), getLocalDebtPayments()]);
@@ -46,6 +48,12 @@ export default function DebtorsScreen() {
   const pendingPayments = payments.filter(item => !item.cloudSynced).length;
   const totalOwed = debtors.reduce((sum, debtor) => sum + debtor.balance, 0);
   const totalCollected = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
+  const filteredDebtors = debtors.filter(debtor => {
+    const query = debtorQuery.trim().toLowerCase();
+    const matchesQuery = !query || debtor.name.toLowerCase().includes(query);
+    const matchesBalance = balanceFilter === 'All' || debtor.balance > 0;
+    return matchesQuery && matchesBalance;
+  });
 
   async function submitPayment() {
     if (!selected) return;
@@ -94,14 +102,18 @@ export default function DebtorsScreen() {
         </View>
       </View>
 
-      <Text style={styles.sectionTitle}>Customers owing</Text>
+      <View style={styles.debtorHeading}><View><Text style={styles.sectionTitle}>Customers owing</Text><Text style={styles.resultCount}>{filteredDebtors.length} of {debtors.length} customers</Text></View></View>
+      {debtors.length > 0 && <>
+        <View style={styles.searchWrap}><Ionicons name="search-outline" size={17} color="#849188" /><TextInput value={debtorQuery} onChangeText={setDebtorQuery} placeholder="Find a customer" placeholderTextColor="#9AA69E" style={styles.searchInput} /><Pressable accessibilityRole="button" accessibilityLabel="Clear customer search" onPress={() => setDebtorQuery('')}><Ionicons name="close-circle" size={17} color="#9AA69E" /></Pressable></View>
+        <View style={styles.filterRow}>{['Owing', 'All'].map(option => <Pressable key={option} onPress={() => setBalanceFilter(option)} style={[styles.filterChip, balanceFilter === option && styles.filterChipActive]}><Text style={[styles.filterText, balanceFilter === option && styles.filterTextActive]}>{option === 'Owing' ? 'Outstanding only' : 'All customers'}</Text></Pressable>)}</View>
+      </>}
       {debtors.length === 0 ? (
         <View style={styles.empty}>
           <View style={styles.emptyIcon}><Ionicons name="people-outline" size={25} color={GREEN} /></View>
           <Text style={styles.emptyTitle}>No credit sales yet</Text>
           <Text style={styles.emptyText}>When you record a sale and select Credit, the customer's balance will appear here.</Text>
         </View>
-      ) : debtors.map(debtor => (
+      ) : filteredDebtors.length === 0 ? <View style={styles.empty}><Text style={styles.emptyTitle}>No matching customers</Text><Text style={styles.emptyText}>Try another name or show all customers.</Text><Pressable onPress={() => { setDebtorQuery(''); setBalanceFilter('All'); }} style={styles.clearFilters}><Text style={styles.clearFiltersText}>Clear filters</Text></Pressable></View> : filteredDebtors.map(debtor => (
         <View key={debtor.key} style={styles.debtorCard}>
           <View style={styles.row}>
             <View style={styles.personIcon}><Ionicons name="person-outline" size={19} color={GREEN} /></View>
@@ -186,6 +198,7 @@ const styles = StyleSheet.create({
   emptyIcon: { width: 48, height: 48, borderRadius: 15, backgroundColor: '#E8F5E9', alignItems: 'center', justifyContent: 'center' },
   emptyTitle: { color: DARK, fontSize: 14, fontWeight: '800', marginTop: 11 },
   emptyText: { color: '#7B8980', fontSize: 11, lineHeight: 18, textAlign: 'center', marginTop: 6 },
+  debtorHeading: { marginBottom: 5 }, resultCount: { color: '#849188', fontSize: 10, marginTop: -7, marginBottom: 10 }, searchWrap: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E1EAE3', borderRadius: 12, paddingHorizontal: 12, marginBottom: 9 }, searchInput: { flex: 1, minHeight: 43, color: DARK, fontSize: 12 }, filterRow: { flexDirection: 'row', gap: 8, marginBottom: 12 }, filterChip: { paddingHorizontal: 13, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: '#DCE8DF', backgroundColor: '#FFFFFF' }, filterChipActive: { backgroundColor: '#E8F5E9', borderColor: GREEN }, filterText: { color: '#68766E', fontSize: 10, fontWeight: '700' }, filterTextActive: { color: DARK }, clearFilters: { padding: 9, marginTop: 8 }, clearFiltersText: { color: GREEN, fontSize: 11, fontWeight: '800' },
   debtorCard: { backgroundColor: '#FFFFFF', borderRadius: 14, padding: 13, marginBottom: 10, borderWidth: 1, borderColor: '#E6EEE8' },
   row: { flexDirection: 'row', alignItems: 'center' },
   personIcon: { width: 39, height: 39, borderRadius: 12, backgroundColor: '#E8F5E9', alignItems: 'center', justifyContent: 'center', marginRight: 10 },
