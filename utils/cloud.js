@@ -871,6 +871,7 @@ function mergeCloudRecords(localRows, incomingRows) {
   for (const incoming of incomingRows) {
     const existing = result.find(item =>
       item.cloudId === incoming.cloudId ||
+      item.id === incoming.id ||
       item.cloudSaleId === incoming.cloudId ||
       (incoming.cloudIdempotencyKey && item.cloudIdempotencyKey === incoming.cloudIdempotencyKey)
     );
@@ -939,8 +940,7 @@ export async function restoreCloudWorkspace() {
   const pendingLocalDelta = new Map();
   for (const movement of localMovements) {
     const linkedSale = movement.type === 'sale'
-      ? localSales.find(sale => String(sale.id) === String(movement.sourceId || '').replace(/^sale-/, '') ||
-          String(sale.id) === String(movement.id || '').replace(/^sale-/, '').split('-').slice(1, -1).join('-'))
+      ? localSales.find(sale => String(sale.id) === String(movement.sourceId || ''))
       : null;
     const alreadyInCloud = movement.cloudSynced || (movement.type === 'sale' && linkedSale?.cloudSynced);
     if (alreadyInCloud) continue;
@@ -1091,9 +1091,17 @@ export async function restoreCloudWorkspace() {
   const movementRows = movements.map(row => {
     const quantity = Number(row.quantity_in_base ?? row.quantity ?? 0);
     const positive = ['purchase', 'opening_stock', 'adjustment_increase', 'sale_return'].includes(row.movement_type);
+    const localProductId = productIds.get(row.product_id) || null;
+    const matchingLocalMovement = localMovements.find(item =>
+      item.productId === localProductId &&
+      (item.cloudId === row.id ||
+        (row.idempotency_key && item.cloudIdempotencyKey === row.idempotency_key) ||
+        (row.movement_type === 'sale' && item.type === 'sale' && row.reference_id &&
+          String(item.sourceId) === String(row.reference_id)))
+    );
     return {
-      id: 'cloud-movement-' + row.id, cloudId: row.id, cloudBusinessId: businessId,
-      productId: productIds.get(row.product_id) || null,
+      id: matchingLocalMovement?.id || ('cloud-movement-' + row.id), cloudId: row.id, cloudBusinessId: businessId,
+      productId: localProductId,
       productName: products.find(p => p.id === row.product_id)?.name || 'Product',
       type: row.movement_type, quantityDelta: positive ? quantity : -quantity,
       quantityBefore: 0, quantityAfter: 0, note: row.note || '',
