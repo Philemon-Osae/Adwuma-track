@@ -501,7 +501,7 @@ export async function syncLocalSales() {
     if (!cloudSaleId) {
       const { data, error } = await client.from('sales').insert({
         business_id: workspace.business.id,
-        branch_id: workspace.branch.id,
+        branch_id: await resolveRecordBranchId(client, sale, workspace),
         customer_id: customerId,
         created_by: user.id,
         idempotency_key: idempotencyKey,
@@ -779,7 +779,7 @@ export async function syncLocalExpenses() {
     if (!existing) {
       const payload = {
         business_id: workspace.business.id,
-        branch_id: workspace.branch.id,
+        branch_id: await resolveRecordBranchId(client, original, workspace),
         description: String(original.description || '').trim(),
         category: String(original.category || 'Other').trim() || 'Other',
         amount: Number(original.amount),
@@ -908,7 +908,7 @@ export async function syncLocalSuppliers() {
       const total = Number(original.totalCost || 0);
       const paid = Number(original.amountPaid ?? total);
       const payload = {
-        business_id: workspace.business.id, branch_id: workspace.branch.id,
+        business_id: workspace.business.id, branch_id: await resolveRecordBranchId(client, original, workspace),
         supplier_id: supplierId, product_id: product?.cloudId || null,
         product_name: String(original.productName || product?.name || 'Stock purchase'),
         quantity: Number(original.quantity), unit: String(original.unit || 'piece'),
@@ -949,7 +949,7 @@ export async function syncLocalSuppliers() {
     if (lookupError) throw lookupError;
     if (!existing) {
       const { error: insertError } = await client.from('supplier_payments').insert({
-        business_id: workspace.business.id, branch_id: workspace.branch.id,
+        business_id: workspace.business.id, branch_id: await resolveRecordBranchId(client, original, workspace),
         supplier_id: supplierId, amount: Number(original.amount),
         payment_method: original.method === 'MoMo' ? 'momo' : 'cash',
         note: original.note || null, idempotency_key: key, created_by: user.id,
