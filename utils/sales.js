@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { refreshLowStockReminder } from './lowStockNotifications';
 
 export const SALES_KEY = '@adwuma_track_sales_v1';
 const INVENTORY_KEY = '@adwuma_track_inventory_v1';
@@ -90,5 +91,6 @@ export async function recordSaleWithStock(sale) {
     else await AsyncStorage.setItem(MOVEMENTS_KEY, movementsRaw);
     throw error;
   }
+  await refreshLowStockReminder().catch(() => {});
   return { sales: updatedSales, products: updatedProducts, movements: updatedMovements };
 }
