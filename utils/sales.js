@@ -1,6 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { refreshLowStockReminder } from './lowStockNotifications';
 import { getLocalBranchContext } from './branchContext';
+import { getLocalProducts } from './inventory';
+import { getBranchStockQuantity, setBranchStockQuantities, setBranchStockQuantity } from './branchStock';
 
 function getBranchFields(record) { return { businessId: record.businessId || null, branchId: record.branchId || null }; }
 
@@ -31,7 +33,7 @@ export async function recordSaleWithStock(sale) {
     AsyncStorage.getItem(MOVEMENTS_KEY)
   ]);
   const sales = salesRaw ? JSON.parse(salesRaw) : [];
-  const products = inventoryRaw ? JSON.parse(inventoryRaw) : [];
+  const products = await getLocalProducts();
   const movements = movementsRaw ? JSON.parse(movementsRaw) : [];
   const branchContext = await getLocalBranchContext();
   const required = new Map();
@@ -85,12 +87,14 @@ export async function recordSaleWithStock(sale) {
 
   // AsyncStorage has no multi-key transaction; restore prior values if a later write fails.
   await AsyncStorage.setItem(INVENTORY_KEY, JSON.stringify(updatedProducts));
+  await setBranchStockQuantities(updatedProducts.filter(item => required.has(item.id)).map(item => ({ productId: item.id, branchId: branchContext.branchId, quantity: item.quantity })));
   try {
     await AsyncStorage.setItem(SALES_KEY, JSON.stringify(updatedSales));
     await AsyncStorage.setItem(MOVEMENTS_KEY, JSON.stringify(updatedMovements));
   } catch (error) {
     if (inventoryRaw == null) await AsyncStorage.removeItem(INVENTORY_KEY);
     else await AsyncStorage.setItem(INVENTORY_KEY, inventoryRaw);
+    await setBranchStockQuantities(products.filter(item => required.has(item.id)).map(item => ({ productId: item.id, branchId: branchContext.branchId, quantity: item.quantity })));
     if (salesRaw == null) await AsyncStorage.removeItem(SALES_KEY);
     else await AsyncStorage.setItem(SALES_KEY, salesRaw);
     if (movementsRaw == null) await AsyncStorage.removeItem(MOVEMENTS_KEY);
@@ -122,7 +126,7 @@ export async function recordSaleReturn(saleId, lineIndex, quantity, reason = '')
   if (qty > remaining + 0.0001) throw new Error('Only ' + remaining + ' ' + (line.unit || '') + ' can still be returned for this sale item.');
   const product = products.find(item => item.id === line.productId);
   if (!product) throw new Error('The original product is missing from this device. Restore it to inventory before recording this return.');
-  const before = Number(product.quantity || 0);
+  const before = await getBranchStockQuantity(product.id, sale.branchId || null, product.quantity);
   const after = Number((before + qty).toFixed(3));
   const refundAmount = Number((qty * Number(line.unitPrice || 0)).toFixed(2));
   const record = {
@@ -136,18 +140,20 @@ export async function recordSaleReturn(saleId, lineIndex, quantity, reason = '')
   };
   const updatedSales = sales.map(item => String(item.id) === String(saleId)
     ? { ...item, returns: [...(item.returns || []), record], returnSyncStatus: 'pending' } : item);
-  const updatedProducts = products.map(item => item.id === product.id ? { ...item, quantity: after, updatedAt: record.createdAt } : item);
+  const updatedProducts = products.map(item => item.id === product.id ? { ...item, updatedAt: record.createdAt } : item);
   const movement = {
     id: record.id, ...getBranchFields(record), productId: product.id, productName: product.name, type: 'sale_return',
     quantityDelta: qty, quantityBefore: before, quantityAfter: after,
     note: reason ? 'Sales return · ' + reason : 'Sales return', sourceId: sale.id, createdAt: record.createdAt
   };
   try {
+    await setBranchStockQuantity(product.id, sale.branchId || null, after);
     await AsyncStorage.setItem(INVENTORY_KEY, JSON.stringify(updatedProducts));
     await AsyncStorage.setItem(SALES_KEY, JSON.stringify(updatedSales));
     await AsyncStorage.setItem(MOVEMENTS_KEY, JSON.stringify([movement, ...movements]));
   } catch (error) {
     if (inventoryRaw == null) await AsyncStorage.removeItem(INVENTORY_KEY); else await AsyncStorage.setItem(INVENTORY_KEY, inventoryRaw);
+    await setBranchStockQuantity(product.id, sale.branchId || null, before);
     if (salesRaw == null) await AsyncStorage.removeItem(SALES_KEY); else await AsyncStorage.setItem(SALES_KEY, salesRaw);
     if (movementsRaw == null) await AsyncStorage.removeItem(MOVEMENTS_KEY); else await AsyncStorage.setItem(MOVEMENTS_KEY, movementsRaw);
     throw error;
