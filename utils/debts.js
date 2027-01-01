@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getLocalBranchContext } from './branchContext';
+import { appendAuditEvent } from './auditLog';
 
 export const DEBT_PAYMENTS_KEY = '@adwuma_track_debt_payments_v1';
 
@@ -44,6 +45,7 @@ export async function recordDebtPayment(payment) {
   };
   const updated = [record, ...payments];
   await AsyncStorage.setItem(DEBT_PAYMENTS_KEY, JSON.stringify(updated));
+  await appendAuditEvent({ action: 'debt_repayment', entityType: 'debt_payment', entityId: record.id, summary: 'Recorded a debtor repayment of GH₵ ' + record.amount.toFixed(2), metadata: { amount: record.amount, paymentMethod: record.paymentMethod, customerId: record.customerId }, occurredAt: record.createdAt });
   return updated;
 }
 
