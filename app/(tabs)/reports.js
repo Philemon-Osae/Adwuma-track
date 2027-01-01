@@ -215,8 +215,9 @@ export default function ReportsScreen() {
       id: branch.id, name: branch.name,
       sales: sales.filter(item => item.branchId === branch.id && inRange(item.createdAt)).reduce((sum, item) => sum + saleAmount(item), 0),
       expenses: expenses.filter(item => item.branchId === branch.id && inRange(item.createdAt)).reduce((sum, item) => sum + Number(item.amount || 0), 0),
+      costOfGoods: sales.filter(item => item.branchId === branch.id && inRange(item.createdAt)).reduce((sum, item) => sum + saleCost(item), 0),
       transactions: sales.filter(item => item.branchId === branch.id && inRange(item.createdAt)).length
-    })).sort((a, b) => b.sales - a.sales);
+    })).map(item => ({ ...item, estimatedNet: item.sales - item.costOfGoods - item.expenses })).sort((a, b) => b.sales - a.sales);
     const legacyRecords = branchFilter === 'all' ? 0 : [...sales, ...expenses, ...purchases].filter(item => !item.branchId).length;
     return { rangeSales, rangeExpenses, rangePurchases, rangeSupplierPayments, totalSales, costOfGoods, totalExpenses, inventoryPurchases, supplierPaymentsTotal, supplierOutstanding, grossProfit, netEstimate, methods, topProducts, debtors, outstanding, inventoryValue, categoryRows, branchBreakdown, legacyRecords };
   }, [sales, expenses, products, payments, suppliers, purchases, supplierPayments, period, branchFilter, branches, branchStock]);
@@ -240,7 +241,7 @@ export default function ReportsScreen() {
       <MetricCard label="Supplier payables" value={`GH₵ ${money(report.supplierOutstanding)}`} note="All-time balance owed to suppliers" icon="business-outline" />
     </View>
 
-    {hasCloudBranches && branchFilter === 'all' ? <View style={styles.panel}><SectionTitle detail="Current period · branch comparison">Branch performance</SectionTitle>{report.branchBreakdown.map(item => <View key={item.id} style={styles.productRow}><View style={styles.productInfo}><Text style={styles.productName}>{item.name}</Text><Text style={styles.productQty}>{item.transactions} transactions · expenses GH₵ {money(item.expenses)}</Text></View><Text style={styles.productAmount}>GH₵ {money(item.sales)}</Text></View>)}{!report.branchBreakdown.length ? <Text style={styles.empty}>Add branches to compare performance.</Text> : null}</View> : null}
+    {hasCloudBranches && branchFilter === 'all' ? <View style={styles.panel}><SectionTitle detail="Current period · branch comparison">Branch performance</SectionTitle>{report.branchBreakdown.map(item => <View key={item.id} style={styles.productRow}><View style={styles.productInfo}><Text style={styles.productName}>{item.name}</Text><Text style={styles.productQty}>{item.transactions} transactions · expenses GH₵ {money(item.expenses)} · net GH₵ {money(item.estimatedNet)}</Text></View><Text style={styles.productAmount}>GH₵ {money(item.sales)}</Text></View>)}{!report.branchBreakdown.length ? <Text style={styles.empty}>Add branches to compare performance.</Text> : null}</View> : null}
 
     <View style={styles.panel}>
       <SectionTitle detail="By payment method">Sales breakdown</SectionTitle>
