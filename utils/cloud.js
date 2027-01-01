@@ -1008,7 +1008,7 @@ export async function restoreCloudWorkspace() {
     group.push(payment);
     paymentsBySale.set(payment.sale_id, group);
   }
-  const creditSaleIds = new Set(sales.filter(row => Number(row.balance_due || 0) > 0.001 || row.payment_status === 'partial' || row.payment_status === 'unpaid').map(row => row.id));
+  const creditSaleIds = new Set(sales.filter(row => Boolean(row.customer_id) || Number(row.balance_due || 0) > 0.001 || row.payment_status === 'partial' || row.payment_status === 'unpaid').map(row => row.id));
   const saleRows = sales.filter(row => row.status === 'completed').map(row => {
     const salePayments = paymentsBySale.get(row.id) || [];
     const isCredit = creditSaleIds.has(row.id);
@@ -1045,6 +1045,7 @@ export async function restoreCloudWorkspace() {
       cloudBusinessId: businessId, cloudSynced: true, syncStatus: 'synced',
       customerName, customerKey: customerName.trim().toLowerCase(), customerId: localCustomerId,
       amount: Number(payment.amount), paymentMethod: payment.payment_method === 'momo' ? 'MoMo' : 'Cash',
+      cloudIdempotencyKey: payment.idempotency_key || undefined,
       note: payment.reference || '', createdAt: payment.paid_at,
     });
   }
