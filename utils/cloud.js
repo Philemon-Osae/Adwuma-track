@@ -12,6 +12,21 @@ import { getLocalPurchases, updateLocalPurchasePatch } from './purchases';
 
 export const ACTIVE_BUSINESS_KEY = '@adwuma_track_active_business_v1';
 export const ACTIVE_BRANCH_KEY_PREFIX = '@adwuma_track_active_branch_v1:';
+const BRANCH_WORKSPACE_CACHE_PREFIX = '@adwuma_track_branch_workspace_cache_v1:';
+
+export async function getCachedBranchWorkspace() {
+  const businessId = await getActiveBusinessId();
+  if (!businessId) return null;
+  const raw = await AsyncStorage.getItem(BRANCH_WORKSPACE_CACHE_PREFIX + businessId);
+  if (!raw) return null;
+  try {
+    const cached = JSON.parse(raw);
+    const branchId = await getActiveBranchId(businessId);
+    const branches = cached.branches || [];
+    const branch = branches.find(item => item.id === branchId && item.is_active) || branches.find(item => item.is_main && item.is_active) || branches.find(item => item.is_active) || null;
+    return { businesses: [cached.business], business: cached.business, branches, branch, offline: true };
+  } catch { return null; }
+}
 
 export async function getActiveBranchId(businessId) {
   if (!businessId) return null;
@@ -23,8 +38,11 @@ export async function setActiveBranchId(businessId, branchId) {
   const client = requireSupabase();
   const { data, error } = await client.from('branches')
     .select('id').eq('id', branchId).eq('business_id', businessId).eq('is_active', true).maybeSingle();
-  if (error) throw error;
-  if (!data) throw new Error('That branch is unavailable for the selected business.');
+  if (error) {
+    const cachedRaw = await AsyncStorage.getItem(BRANCH_WORKSPACE_CACHE_PREFIX + businessId);
+    const cached = cachedRaw ? JSON.parse(cachedRaw) : null;
+    if (!(cached?.branches || []).some(item => item.id === branchId && item.is_active)) throw error;
+  } else if (!data) throw new Error('That branch is unavailable for the selected business.');
   await AsyncStorage.setItem(ACTIVE_BRANCH_KEY_PREFIX + businessId, branchId);
   return branchId;
 }
@@ -184,6 +202,7 @@ export async function getCloudWorkspace() {
   if (branch && branch.id !== savedBranchId) {
     await AsyncStorage.setItem(ACTIVE_BRANCH_KEY_PREFIX + business.id, branch.id);
   }
+  await AsyncStorage.setItem(BRANCH_WORKSPACE_CACHE_PREFIX + business.id, JSON.stringify({ business, branches: available }));
   return { businesses, business, branches: available, branch };
 }
 
