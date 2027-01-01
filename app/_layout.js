@@ -15,6 +15,11 @@ export default function RootLayout() {
   const [accountDestination, setAccountDestination] = useState(null);
 
   useEffect(() => {
+    // Keep offline changes queued and retry them when connectivity returns or the app foregrounds.
+    return startAutomaticSync();
+  }, []);
+
+  useEffect(() => {
     if (!supabase) {
       setReady(true);
       return undefined;
