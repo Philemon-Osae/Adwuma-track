@@ -17,7 +17,7 @@ const DARK = '#0A4D2E';
 
 export default function SyncCenterScreen() {
   const router = useRouter();
-  const [summary, setSummary] = useState({ inventory: 0, sales: 0, customers: 0, expenses: 0, repayments: 0, total: 0 });
+  const [summary, setSummary] = useState({ inventory: 0, sales: 0, customers: 0, expenses: 0, repayments: 0, suppliers: 0, total: 0 });
   const [businessName, setBusinessName] = useState('');
   const [cloudReady, setCloudReady] = useState(false);
   const [loading, setLoading] = useState(true);
