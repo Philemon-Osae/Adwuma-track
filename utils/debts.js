@@ -1,0 +1,60 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+const DEBT_PAYMENTS_KEY = '@adwuma_track_debt_payments_v1';
+
+function customerKey(name) {
+  return String(name || 'Unnamed customer').trim().toLowerCase();
+}
+
+export async function getLocalDebtPayments() {
+  try {
+    const raw = await AsyncStorage.getItem(DEBT_PAYMENTS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function recordDebtPayment(payment) {
+  const customerName = String(payment.customerName || '').trim();
+  const amount = Number(payment.amount);
+  if (!customerName) throw new Error('Enter the customer name.');
+  if (!Number.isFinite(amount) || amount <= 0) throw new Error('Payment amount must be greater than zero.');
+  const payments = await getLocalDebtPayments();
+  const record = {
+    id: `debt-payment-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    customerName,
+    customerKey: customerKey(customerName),
+    amount: Number(amount.toFixed(2)),
+    paymentMethod: payment.paymentMethod || 'Cash',
+    note: String(payment.note || '').trim(),
+    createdAt: new Date().toISOString(),
+    syncStatus: 'pending'
+  };
+  const updated = [record, ...payments];
+  await AsyncStorage.setItem(DEBT_PAYMENTS_KEY, JSON.stringify(updated));
+  return updated;
+}
+
+export function getDebtorBalances(sales = [], payments = []) {
+  const grouped = new Map();
+  for (const sale of sales) {
+    if (sale.paymentMethod !== 'Credit') continue;
+    const name = String(sale.customerName || 'Unnamed customer').trim() || 'Unnamed customer';
+    const key = customerKey(name);
+    const current = grouped.get(key) || { key, name, creditTotal: 0, paidTotal: 0, count: 0, latest: sale.createdAt };
+    current.creditTotal += Number(sale.total ?? sale.amount ?? 0);
+    current.count += 1;
+    if (!current.latest || new Date(sale.createdAt) > new Date(current.latest)) current.latest = sale.createdAt;
+    grouped.set(key, current);
+  }
+  for (const payment of payments) {
+    const key = payment.customerKey || customerKey(payment.customerName);
+    const current = grouped.get(key);
+    if (current) current.paidTotal += Number(payment.amount || 0);
+  }
+  return Array.from(grouped.values()).map(item => ({
+    ...item,
+    balance: Math.max(0, Number((item.creditTotal - item.paidTotal).toFixed(2)))
+  })).sort((a, b) => b.balance - a.balance);
+}
