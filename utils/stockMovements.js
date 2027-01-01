@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getLocalBranchContext } from './branchContext';
 
 const MOVEMENTS_KEY = '@adwuma_track_stock_movements_v1';
 
@@ -13,7 +14,9 @@ export async function getLocalStockMovements() {
 
 export async function saveLocalStockMovement(movement) {
   const movements = await getLocalStockMovements();
-  const updated = [movement, ...movements];
+  const context = await getLocalBranchContext();
+  const stamped = movement.branchId ? movement : { ...movement, ...context };
+  const updated = [stamped, ...movements];
   await AsyncStorage.setItem(MOVEMENTS_KEY, JSON.stringify(updated));
   return updated;
 }
