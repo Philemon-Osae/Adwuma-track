@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { startAutomaticSync } from '../utils/autoSync';
 import { supabase } from '../utils/supabase';
 
 export default function RootLayout() {
@@ -33,6 +34,11 @@ export default function RootLayout() {
       listener.subscription.unsubscribe();
     };
   }, []);
+
+  useEffect(() => {
+    if (!session) return undefined;
+    return startAutomaticSync();
+  }, [session?.user?.id]);
 
   useEffect(() => {
     if (!ready) return;
