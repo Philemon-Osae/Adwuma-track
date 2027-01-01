@@ -187,10 +187,10 @@ export async function getCloudWorkspace() {
 
 
 async function resolveRecordBranchId(client, record, workspace) {
-  if (!record?.branchId) return workspace.branch.id;
-  if (record.businessId && record.businessId !== workspace.business.id) {
+  if (record?.businessId && record.businessId !== workspace.business.id) {
     throw new Error('This offline record belongs to a different cloud business. Switch to its original business before syncing.');
   }
+  if (!record?.branchId) return workspace.branch.id;
   const { data, error } = await client.from('branches').select('id')
     .eq('id', record.branchId).eq('business_id', workspace.business.id).maybeSingle();
   if (error) throw error;
