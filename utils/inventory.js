@@ -15,7 +15,11 @@ export async function getLocalProducts() {
 
 export async function saveLocalProduct(product) {
   const products = await getLocalProducts();
-  const updated = [product, ...products];
+  const barcode = String(product.barcode || '').trim();
+  if (barcode && products.some(item => String(item.barcode || '').trim() === barcode)) {
+    throw new Error('This barcode is already assigned to another product on this device.');
+  }
+  const updated = [{ ...product, barcode: barcode || null }, ...products];
   await AsyncStorage.setItem(INVENTORY_KEY, JSON.stringify(updated));
   if (Number(product.quantity || 0) > 0) {
     await saveLocalStockMovement({
