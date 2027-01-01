@@ -1,6 +1,6 @@
 import * as Network from 'expo-network';
 import { isSupabaseConfigured, supabase } from './supabase';
-import { getSignedInUser, getMyBusinesses, getCloudWorkspace } from './cloud';
+import { getMyBusinesses, getCloudWorkspace } from './cloud';
 import { getLocalProducts } from './inventory';
 import { getLocalStockMovements } from './stockMovements';
 import { getLocalSales } from './sales';
