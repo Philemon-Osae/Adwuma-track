@@ -1,6 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
+import { getLocalBranchContext } from './branchContext';
+import { getBranchStockQuantity } from './branchStock';
 const INVENTORY_KEY = '@adwuma_track_inventory_v1';
 const ENABLED_KEY = '@adwuma_track_low_stock_alerts_enabled_v1';
 const REMINDER_ID_KEY = '@adwuma_track_low_stock_reminder_id_v1';
@@ -52,7 +54,12 @@ export async function refreshLowStockReminder() {
   let products = [];
   try {
     const raw = await AsyncStorage.getItem(INVENTORY_KEY);
-    products = raw ? JSON.parse(raw) : [];
+    const stored = raw ? JSON.parse(raw) : [];
+    const { branchId } = await getLocalBranchContext();
+    products = await Promise.all(stored.map(async product => ({
+      ...product,
+      quantity: await getBranchStockQuantity(product.id, branchId, product.quantity),
+    })));
   } catch {
     products = [];
   }
