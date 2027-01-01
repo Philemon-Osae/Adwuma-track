@@ -313,6 +313,14 @@ export async function syncLocalInventory() {
     };
     const { error } = await client.from('stock_movements').insert(movementPayload);
     if (error && error.code !== '23505') throw error;
+    if (error?.code === '23505') {
+      // A duplicate is only safe to accept when the exact idempotency key exists.
+      const { data: existing, error: verifyError } = await client.from('stock_movements')
+        .select('id').eq('business_id', workspace.business.id)
+        .eq('idempotency_key', key).maybeSingle();
+      if (verifyError) throw verifyError;
+      if (!existing) throw error;
+    }
     const current = await getLocalStockMovements();
     const marked = current.map(item => item.id === original.id
       ? { ...item, cloudIdempotencyKey: key, cloudSynced: true }
@@ -520,7 +528,7 @@ export async function syncLocalSales() {
     }
 
     if (!cloudSaleId) {
-      const { data, error } = await client.from('sales').insert({
+      const salePayload = {
         business_id: workspace.business.id,
         branch_id: await resolveRecordBranchId(client, sale, workspace),
         customer_id: customerId,
@@ -533,10 +541,22 @@ export async function syncLocalSales() {
         notes: sale.note || null,
         client_created_at: sale.createdAt || null,
         occurred_at: sale.createdAt || new Date().toISOString(),
-      }).select('id,status').single();
-      if (error) throw error;
-      cloudSaleId = data.id;
-      cloudStatus = data.status;
+      };
+      const { data, error } = await client.from('sales').insert(salePayload).select('id,status').single();
+      if (error && error.code !== '23505') throw error;
+      if (error?.code === '23505') {
+        // Another device may have created this same offline sale moments earlier.
+        const { data: existing, error: verifyError } = await client.from('sales')
+          .select('id,status').eq('business_id', workspace.business.id)
+          .eq('idempotency_key', idempotencyKey).maybeSingle();
+        if (verifyError) throw verifyError;
+        if (!existing) throw error;
+        cloudSaleId = existing.id;
+        cloudStatus = existing.status;
+      } else {
+        cloudSaleId = data.id;
+        cloudStatus = data.status;
+      }
     }
     sale = await persistLocalSalePatch(sale.id, { cloudSaleId, cloudBusinessId: workspace.business.id });
 
@@ -591,12 +611,34 @@ export async function syncLocalSales() {
           paid_at: sale.createdAt || new Date().toISOString(),
         });
         if (error && error.code !== '23505') throw error;
+        if (error?.code === '23505') {
+          const { data: existing, error: verifyError } = await client.from('payments')
+            .select('id,sale_id,amount').eq('business_id', workspace.business.id)
+            .eq('idempotency_key', paymentKey).maybeSingle();
+          if (verifyError) throw verifyError;
+          if (!existing || existing.sale_id !== cloudSaleId ||
+              Math.abs(Number(existing.amount) - Number(sale.total ?? sale.amount)) > 0.001) {
+            throw new Error('A duplicate payment key exists but does not match this sale. The sale was not marked as synced.');
+          }
+        }
       }
 
-      const { error: completeError } = await client.from('sales')
+      const { data: completed, error: completeError } = await client.from('sales')
         .update({ status: 'completed' })
-        .eq('id', cloudSaleId).eq('business_id', workspace.business.id).eq('status', 'draft');
+        .eq('id', cloudSaleId).eq('business_id', workspace.business.id).eq('status', 'draft')
+        .select('id,status').maybeSingle();
       if (completeError) throw completeError;
+      if (!completed) {
+        // A second device may have completed this same draft. Confirm the final
+        // state before marking local data synced; never assume a zero-row update succeeded.
+        const { data: confirmed, error: confirmError } = await client.from('sales')
+          .select('id,status').eq('id', cloudSaleId)
+          .eq('business_id', workspace.business.id).maybeSingle();
+        if (confirmError) throw confirmError;
+        if (confirmed?.status !== 'completed') {
+          throw new Error('The cloud sale was not completed. It remains pending on this device; sync again after refreshing.');
+        }
+      }
     }
 
     await persistLocalSalePatch(sale.id, {
