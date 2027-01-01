@@ -42,6 +42,8 @@ export default function InventoryScreen() {
   const [syncing, setSyncing] = useState(false);
   const [alertsEnabled, setAlertsEnabled] = useState(false);
   const [alertsBusy, setAlertsBusy] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [stockFilter, setStockFilter] = useState('all');
 
   const loadProducts = useCallback(async () => {
     const [savedProducts, savedMovements, savedPurchases] = await Promise.all([getLocalProducts(), getLocalStockMovements(), getLocalPurchases()]);
@@ -130,6 +132,14 @@ export default function InventoryScreen() {
   };
 
   const lowCount = products.filter(product => Number(product.quantity) <= Number(product.lowStockThreshold)).length;
+  const filteredProducts = products.filter(product => {
+    const query = searchQuery.trim().toLowerCase();
+    const matchesSearch = !query || [product.name, product.sku, product.barcode]
+      .some(value => String(value || '').toLowerCase().includes(query));
+    const isLow = Number(product.quantity) <= Number(product.lowStockThreshold);
+    const matchesFilter = stockFilter === 'all' || (stockFilter === 'low' ? isLow : !isLow);
+    return matchesSearch && matchesFilter;
+  });
 
   const toggleLowStockAlerts = async () => {
     setAlertsBusy(true);
@@ -254,14 +264,43 @@ export default function InventoryScreen() {
           <View style={styles.movementInfo}><Text style={styles.movementName}>{purchase.productName} · {purchase.quantity} {purchase.unit}</Text><Text style={styles.movementMeta}>{purchase.supplier || 'Supplier not specified'} · {new Date(purchase.createdAt).toLocaleString()}</Text><Text style={styles.movementBalance}>Cost: GH₵ {money(purchase.totalCost)} · Paid: GH₵ {money(purchase.amountPaid ?? purchase.totalCost)} · Due: GH₵ {money(purchase.balanceDue || 0)}</Text></View>
         </View>)}
 
-        <View style={styles.listHeader}><Text style={styles.sectionTitle}>Your products</Text><Text style={styles.count}>{products.length}</Text></View>
+        <View style={styles.listHeader}><Text style={styles.sectionTitle}>Your products</Text><Text style={styles.count}>{filteredProducts.length} of {products.length}</Text></View>
+        {products.length > 0 && <>
+          <View style={styles.searchBox}>
+            <Ionicons name="search-outline" size={18} color="#829087" />
+            <TextInput
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              placeholder="Search name, SKU or barcode"
+              placeholderTextColor="#98A39C"
+              style={styles.searchInput}
+              returnKeyType="search"
+              accessibilityLabel="Search products by name, SKU or barcode"
+            />
+            {!!searchQuery && <Pressable onPress={() => setSearchQuery('')} accessibilityRole="button" accessibilityLabel="Clear product search"><Ionicons name="close-circle" size={18} color="#829087" /></Pressable>}
+          </View>
+          <View style={styles.filterRow}>
+            {[
+              { key: 'all', label: 'All products' },
+              { key: 'low', label: 'Low stock' },
+              { key: 'available', label: 'In stock' }
+            ].map(filter => <Pressable key={filter.key} onPress={() => setStockFilter(filter.key)} style={[styles.filterChip, stockFilter === filter.key && styles.filterChipActive]}><Text style={[styles.filterChipText, stockFilter === filter.key && styles.filterChipTextActive]}>{filter.label}</Text></Pressable>)}
+          </View>
+        </>}
         {products.length === 0 ? (
           <View style={styles.empty}>
             <View style={styles.emptyIcon}><Ionicons name="cube-outline" size={27} color={GREEN} /></View>
             <Text style={styles.emptyTitle}>No products yet</Text>
             <Text style={styles.emptyText}>Add the products you sell, their prices and current quantities to begin tracking stock.</Text>
           </View>
-        ) : products.map(product => {
+        ) : filteredProducts.length === 0 ? (
+          <View style={styles.empty}>
+            <View style={styles.emptyIcon}><Ionicons name="search-outline" size={25} color={GREEN} /></View>
+            <Text style={styles.emptyTitle}>No matching products</Text>
+            <Text style={styles.emptyText}>Try another product name, SKU or barcode, or change the stock filter.</Text>
+            <Pressable onPress={() => { setSearchQuery(''); setStockFilter('all'); }} style={styles.clearFiltersButton}><Text style={styles.clearFiltersText}>Clear search and filters</Text></Pressable>
+          </View>
+        ) : filteredProducts.map(product => {
           const isLow = Number(product.quantity) <= Number(product.lowStockThreshold);
           return (
             <View key={product.id} style={styles.productCard}>
@@ -333,6 +372,15 @@ const styles = StyleSheet.create({
   saveButton: { backgroundColor: DARK, borderRadius: 11, padding: 14, alignItems: 'center', marginTop: 19 },
   saveText: { color: '#FFFFFF', fontWeight: '800', fontSize: 13 },
   listHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  searchBox: { minHeight: 48, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#DCE8DF', borderRadius: 12, paddingHorizontal: 13, flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: 10 },
+  searchInput: { flex: 1, color: DARK, fontSize: 13, paddingVertical: 11 },
+  filterRow: { flexDirection: 'row', gap: 8, marginBottom: 14, flexWrap: 'wrap' },
+  filterChip: { borderWidth: 1, borderColor: '#DCE8DF', borderRadius: 20, paddingHorizontal: 13, paddingVertical: 8, backgroundColor: '#FFFFFF' },
+  filterChipActive: { backgroundColor: DARK, borderColor: DARK },
+  filterChipText: { color: '#63766A', fontSize: 10, fontWeight: '700' },
+  filterChipTextActive: { color: '#FFFFFF' },
+  clearFiltersButton: { marginTop: 13, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10, backgroundColor: '#E8F5E9' },
+  clearFiltersText: { color: DARK, fontSize: 11, fontWeight: '800' },
   sectionTitle: { color: DARK, fontSize: 16, fontWeight: '800' },
   count: { color: GREEN, fontSize: 12, fontWeight: '800' },
   empty: { backgroundColor: '#FFFFFF', borderRadius: 15, borderWidth: 1, borderColor: '#E6EEE8', padding: 25, alignItems: 'center' },
