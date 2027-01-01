@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getLocalBranchContext } from './branchContext';
 
 export const DEBT_PAYMENTS_KEY = '@adwuma_track_debt_payments_v1';
 
@@ -28,7 +29,9 @@ export async function recordDebtPayment(payment) {
   if (!customerName) throw new Error('Enter the customer name.');
   if (!Number.isFinite(amount) || amount <= 0) throw new Error('Payment amount must be greater than zero.');
   const payments = await getLocalDebtPayments();
+  const branchContext = await getLocalBranchContext();
   const record = {
+    ...branchContext,
     id: `debt-payment-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     customerName,
     customerKey: customerKey(customerName),
