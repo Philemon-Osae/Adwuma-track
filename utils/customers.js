@@ -48,3 +48,11 @@ export async function updateLocalCustomer(id, input) {
   await AsyncStorage.setItem(CUSTOMERS_KEY, JSON.stringify(updated));
   return updated;
 }
+
+
+export async function updateLocalCustomerPatch(id, patch) {
+  const customers = await getLocalCustomers();
+  const updated = customers.map(item => item.id === id ? { ...item, ...patch } : item);
+  await AsyncStorage.setItem(CUSTOMERS_KEY, JSON.stringify(updated));
+  return updated.find(item => item.id === id) || null;
+}
