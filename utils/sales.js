@@ -36,12 +36,17 @@ export async function recordSaleWithStock(sale) {
   const sales = salesRaw ? JSON.parse(salesRaw) : [];
   const products = await getLocalProducts();
   const movements = movementsRaw ? JSON.parse(movementsRaw) : [];
+  if (sales.some(item => String(item.id) === String(sale.id))) throw new Error('This sale has already been saved. Refresh your transactions before trying again.');
+  if (!['Cash', 'MoMo', 'Credit'].includes(sale.paymentMethod)) throw new Error('Choose Cash, MoMo or Credit as the payment method.');
   const branchContext = await getLocalBranchContext();
   const required = new Map();
 
   for (const line of sale.items || []) {
     const qty = Number(line.quantity);
     if (!Number.isFinite(qty) || qty <= 0) throw new Error('Each product quantity must be greater than zero.');
+    if (Math.abs(qty * 1000 - Math.round(qty * 1000)) > 0.000001) throw new Error('Product quantities can have up to 3 decimal places.');
+    const unitPrice = Number(line.unitPrice);
+    if (!Number.isFinite(unitPrice) || unitPrice < 0) throw new Error('Each sale item must have a valid, non-negative unit price.');
     required.set(line.productId, (required.get(line.productId) || 0) + qty);
   }
 
