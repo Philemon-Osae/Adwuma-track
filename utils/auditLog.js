@@ -44,7 +44,14 @@ export async function getActivityLog(limit = 200) {
   const cloud = (data || []).map(row => ({...row,cloudSynced:true}));
   const seen = new Set(cloud.map(row => row.business_id + ':' + row.client_event_id));
   const pending = localRows.filter(row => !row.cloudSynced && ids.includes(row.businessId) && !seen.has(row.businessId + ':' + row.clientEventId));
-  return [...cloud,...pending].sort((a,b)=>new Date(b.occurred_at || b.occurredAt || 0)-new Date(a.occurred_at || a.occurredAt || 0)).slice(0,limit);
+  const combined = [...cloud,...pending];
+  const actorIds = [...new Set(combined.map(row => row.actor_id || row.actorId).filter(Boolean))];
+  if (actorIds.length) {
+   const { data: profiles } = await client.from('profiles').select('id,full_name').in('id',actorIds);
+   const names = new Map((profiles || []).map(profile => [profile.id,profile.full_name]));
+   combined.forEach(row => { row.actorName = names.get(row.actor_id || row.actorId) || null; });
+  }
+  return combined.sort((a,b)=>new Date(b.occurred_at || b.occurredAt || 0)-new Date(a.occurred_at || a.occurredAt || 0)).slice(0,limit);
  } catch {
   return localForBusiness.filter(row => !row.cloudSynced).slice(0,limit);
  }
