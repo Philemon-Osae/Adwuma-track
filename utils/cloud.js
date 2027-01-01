@@ -1080,18 +1080,21 @@ export async function restoreCloudWorkspace() {
     const key = branchProductKey(movement.branchId, movement.productId);
     if (Number.isFinite(delta)) pendingLocalDelta.set(key, (pendingLocalDelta.get(key) || 0) + delta);
   }
+  const authoritativeBalanceKeys = new Set();
   for (const balance of stockBalances || []) {
-    quantityByBranchProduct.set(branchProductKey(balance.branch_id, balance.product_id), Number(balance.quantity_on_hand || 0));
+    const key = branchProductKey(balance.branch_id, balance.product_id);
+    authoritativeBalanceKeys.add(key);
+    quantityByBranchProduct.set(key, Number(balance.quantity_on_hand || 0));
   }
-  if (!stockBalances?.length) {
-    for (const movement of movements) {
-      const quantity = Number(movement.quantity_in_base ?? movement.quantity ?? 0);
-      const positive = ['purchase', 'opening_stock', 'adjustment_increase', 'sale_return', 'transfer_in'].includes(movement.movement_type);
-      const negative = ['sale', 'damage', 'adjustment_decrease', 'transfer_out'].includes(movement.movement_type);
-      if (!positive && !negative) continue;
-      const key = branchProductKey(movement.branch_id, movement.product_id);
-      quantityByBranchProduct.set(key, (quantityByBranchProduct.get(key) || 0) + (positive ? quantity : -quantity));
-    }
+  // Backfill a branch/product balance from its ledger only when no materialized balance row exists.
+  for (const movement of movements) {
+    const quantity = Number(movement.quantity_in_base ?? movement.quantity ?? 0);
+    const positive = ['purchase', 'opening_stock', 'adjustment_increase', 'sale_return', 'transfer_in'].includes(movement.movement_type);
+    const negative = ['sale', 'damage', 'adjustment_decrease', 'transfer_out'].includes(movement.movement_type);
+    if (!positive && !negative) continue;
+    const key = branchProductKey(movement.branch_id, movement.product_id);
+    if (authoritativeBalanceKeys.has(key)) continue;
+    quantityByBranchProduct.set(key, (quantityByBranchProduct.get(key) || 0) + (positive ? quantity : -quantity));
   }
   const productRows = products.map(row => {
     const existing = localProducts.find(item => item.cloudId === row.id && item.cloudBusinessId === businessId);
