@@ -26,7 +26,7 @@ begin
  if p_role='admin' and not private.has_business_role(p_business_id,array['owner']) then raise exception 'Only the business owner can invite an admin.'; end if;
  v_digits:=right(regexp_replace(coalesce(p_phone,''),'[^0-9]','','g'),9);
  if length(v_digits)<>9 then raise exception 'Enter a valid Ghana phone number.'; end if;
- if exists(select 1 from auth.users u join public.business_members bm on bm.user_id=u.id where bm.business_id=p_business_id and bm.status='active' and right(regexp_replace(coalesce(u.phone,''),'[^0-9]','','g'),9)=v_digits) then raise exception 'This phone number already belongs to an active business member.'; end if;
+ if exists(select 1 from auth.users u join public.business_members bm on bm.user_id=u.id where bm.business_id=p_business_id and right(regexp_replace(coalesce(u.phone,''),'[^0-9]','','g'),9)=v_digits) then raise exception 'This phone number already belongs to an active business member.'; end if;
  update public.business_invitations set status='expired' where business_id=p_business_id and phone_last9=v_digits and status='pending' and expires_at<=now();
  select id into v_existing from public.business_invitations where business_id=p_business_id and phone_last9=v_digits and status='pending' and expires_at>now();
  if v_existing is not null then
