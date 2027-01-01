@@ -6,6 +6,7 @@ import { getLocalSales, recordSaleWithStock } from '../../utils/sales';
 import { getLocalProducts } from '../../utils/inventory';
 import { getLocalCustomers } from '../../utils/customers';
 import { syncLocalSales } from '../../utils/cloud';
+import BarcodeScannerModal from '../../components/BarcodeScannerModal';
 
 const GREEN = '#00A651';
 const DARK = '#0A4D2E';
@@ -28,6 +29,7 @@ export default function TransactionsScreen() {
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [scannerVisible, setScannerVisible] = useState(false);
 
   const loadData = useCallback(async () => {
     const [savedSales, savedProducts, savedCustomers] = await Promise.all([getLocalSales(), getLocalProducts(), getLocalCustomers()]);
@@ -36,6 +38,16 @@ export default function TransactionsScreen() {
     setCustomers(savedCustomers);
   }, []);
   useFocusEffect(useCallback(() => { loadData(); }, [loadData]));
+
+  const handleBarcodeScanned = value => {
+    const code = String(value || '').trim();
+    const product = products.find(item => String(item.barcode || '').trim() === code);
+    setScannerVisible(false);
+    if (!product) return Alert.alert('Product not found', 'No product on this device matches that barcode. Add the product in Stock and save its barcode first.');
+    setSelectedId(product.id);
+    setQuantity('1');
+    Alert.alert('Product found', product.name + ' selected. Set the quantity, then tap Add item.');
+  };
 
   const addItem = () => {
     const product = products.find(item => item.id === selectedId);
@@ -111,6 +123,7 @@ export default function TransactionsScreen() {
   return (
     <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <BarcodeScannerModal visible={scannerVisible} onClose={() => setScannerVisible(false)} onScanned={handleBarcodeScanned} title="Scan product for sale" />
         <View style={styles.header}>
           <View><Text style={styles.eyebrow}>DAILY RECORDS</Text><Text style={styles.title}>Sales & transactions</Text><Text style={styles.subtitle}>Choose products. Stock reduces when a sale is saved.</Text></View>
           <View style={styles.headerIcon}><Ionicons name="receipt-outline" size={24} color={GREEN} /></View>
@@ -126,7 +139,10 @@ export default function TransactionsScreen() {
 
         <View style={styles.formCard}>
           <Text style={styles.cardTitle}>Build your sale</Text>
-          <Text style={styles.label}>SELECT PRODUCT</Text>
+          <View style={styles.productPickerHeader}>
+            <Text style={styles.label}>SELECT PRODUCT</Text>
+            <Pressable onPress={() => setScannerVisible(true)} style={styles.scanButton}><Ionicons name="barcode-outline" size={18} color={DARK} /><Text style={styles.scanButtonText}>Scan barcode</Text></Pressable>
+          </View>
           {products.length === 0 ? <Text style={styles.emptyHint}>No products yet. Add products in the Stock tab first.</Text> : (
             <View style={styles.productChoices}>
               {products.map(product => {
@@ -181,6 +197,8 @@ const styles = StyleSheet.create({
   syncButtonText: { color: DARK, fontSize: 12, fontWeight: '800' }, summaryLabel: { color: '#C4E8D1', fontSize: 11, fontWeight: '600' }, summaryValue: { color: '#FFFFFF', fontSize: 26, fontWeight: '800', marginTop: 7 }, summaryFoot: { color: '#C4E8D1', fontSize: 11, marginTop: 5 },
   formCard: { backgroundColor: '#FFFFFF', borderRadius: 17, padding: 16, borderWidth: 1, borderColor: '#E6EEE8' }, cardTitle: { color: DARK, fontSize: 16, fontWeight: '800' },
   label: { color: '#68766E', fontSize: 10, fontWeight: '800', letterSpacing: 0.6, marginTop: 17, marginBottom: 8 },
+  productPickerHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  scanButton: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#E8F5E9', borderRadius: 10, paddingHorizontal: 11, paddingVertical: 9 }, scanButtonText: { color: DARK, fontSize: 10, fontWeight: '800' },
   productChoices: { gap: 8 }, productChoice: { borderWidth: 1, borderColor: '#DCE8DF', borderRadius: 11, padding: 11 }, productChoiceActive: { borderColor: GREEN, backgroundColor: '#E8F5E9' }, productUnavailable: { opacity: 0.4 }, choiceName: { color: DARK, fontSize: 12, fontWeight: '800' }, choiceNameActive: { color: DARK }, choiceMeta: { color: '#718078', fontSize: 10, marginTop: 4 },
   addRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 }, input: { borderWidth: 1, borderColor: '#DCE8DF', borderRadius: 12, padding: 13, color: DARK, fontSize: 14 }, addItemButton: { backgroundColor: DARK, borderRadius: 11, paddingHorizontal: 15, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 1 }, addItemText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
   emptyHint: { color: '#89958D', fontSize: 11, paddingVertical: 8 }, cartLine: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderColor: '#EEF2EF', gap: 8 }, cartName: { color: DARK, fontSize: 12, fontWeight: '800' }, cartMeta: { color: '#849188', fontSize: 10, marginTop: 3 }, cartPrice: { color: DARK, fontSize: 11, fontWeight: '800' }, removeButton: { padding: 6 }, totalRow: { flexDirection: 'row', justifyContent: 'space-between', paddingTop: 14 }, totalLabel: { color: '#68766E', fontSize: 11, fontWeight: '800' }, totalValue: { color: DARK, fontSize: 18, fontWeight: '900' },
