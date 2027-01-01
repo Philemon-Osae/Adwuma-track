@@ -23,13 +23,20 @@ function dateValue(value) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 function saleAmount(sale) {
-  return Number(sale.total ?? sale.amount ?? 0);
+  const gross = Number(sale.total ?? sale.amount ?? 0);
+  const returned = (sale.returns || []).reduce((sum, item) => sum + Number(item.refundAmount || 0), 0);
+  return Math.max(0, gross - returned);
 }
 function saleCost(sale) {
-  return (sale.items || []).reduce((sum, line) => {
+  const soldCost = (sale.items || []).reduce((sum, line) => {
     const cost = Number(line.costTotal ?? (Number(line.quantity || 0) * Number(line.unitCost || 0)));
     return sum + (Number.isFinite(cost) ? cost : 0);
   }, 0);
+  const returnedCost = (sale.returns || []).reduce((sum, item) => {
+    const line = sale.items?.[Number(item.lineIndex)];
+    return sum + Number(item.quantity || 0) * Number(line?.unitCost || 0);
+  }, 0);
+  return Math.max(0, soldCost - returnedCost);
 }
 function SectionTitle({ children, detail }) {
   return <View style={styles.sectionHead}><Text style={styles.sectionTitle}>{children}</Text>{detail ? <Text style={styles.sectionDetail}>{detail}</Text> : null}</View>;
@@ -95,8 +102,12 @@ export default function ReportsScreen() {
       for (const line of sale.items || []) {
         const key = line.productId || line.productName || line.name || 'Unknown product';
         const current = productTotals.get(key) || { name: line.productName || line.name || 'Product', quantity: 0, amount: 0 };
-        current.quantity += Number(line.quantity || 0);
-        current.amount += Number(line.lineTotal ?? (Number(line.quantity || 0) * Number(line.unitPrice || line.price || 0)));
+        const lineIndex = (sale.items || []).indexOf(line);
+        const returnedLines = (sale.returns || []).filter(item => Number(item.lineIndex) === lineIndex);
+        const returnedQty = returnedLines.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+        const returnedAmount = returnedLines.reduce((sum, item) => sum + Number(item.refundAmount || 0), 0);
+        current.quantity += Math.max(0, Number(line.quantity || 0) - returnedQty);
+        current.amount += Math.max(0, Number(line.lineTotal ?? (Number(line.quantity || 0) * Number(line.unitPrice || line.price || 0))) - returnedAmount);
         productTotals.set(key, current);
       }
     }
