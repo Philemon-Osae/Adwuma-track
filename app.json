@@ -14,6 +14,14 @@
         {
           "color": "#00A651"
         }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow Adwuma Track to scan product barcodes.",
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
+        }
       ]
     ],
     "experiments": {
