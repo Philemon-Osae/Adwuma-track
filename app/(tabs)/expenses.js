@@ -3,6 +3,7 @@ import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleShee
 import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { getLocalExpenses, saveLocalExpense } from '../../utils/expenses';
+import { syncLocalExpenses } from '../../utils/cloud';
 
 const GREEN = '#00A651';
 const DARK = '#0A4D2E';
@@ -21,9 +22,25 @@ export default function ExpensesScreen() {
   const [method, setMethod] = useState('Cash');
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
+  const [syncing, setSyncing] = useState(false);
 
   const load = useCallback(async () => setExpenses(await getLocalExpenses()), []);
   useFocusEffect(useCallback(() => { load(); }, [load]));
+
+  const pendingExpenses = expenses.filter(item => !item.cloudSynced).length;
+
+  const syncExpenses = async () => {
+    setSyncing(true);
+    try {
+      const result = await syncLocalExpenses();
+      await load();
+      Alert.alert('Expenses synced', `${result.syncedCount} expense(s) synced to ${result.businessName}.`);
+    } catch (error) {
+      Alert.alert('Expense sync failed', error.message || 'Check your connection and try again.');
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   const today = new Date().toDateString();
   const todayExpenses = expenses.filter(item => new Date(item.createdAt).toDateString() === today);
@@ -53,6 +70,7 @@ export default function ExpensesScreen() {
           <View><Text style={styles.eyebrow}>BUSINESS COSTS</Text><Text style={styles.title}>Expenses</Text><Text style={styles.subtitle}>Record the money your shop spends.</Text></View>
           <View style={styles.headerIcon}><Ionicons name="wallet-outline" size={25} color={GREEN} /></View>
         </View>
+        <Pressable disabled={syncing} onPress={syncExpenses} style={[styles.syncButton, syncing && { opacity: 0.6 }]}><Ionicons name="cloud-upload-outline" size={17} color="#FFFFFF" /><Text style={styles.syncText}>{syncing ? 'Syncing expenses…' : `Sync expenses to cloud · ${pendingExpenses} pending`}</Text></Pressable>
         <View style={styles.summary}>
           <Text style={styles.summaryLabel}>Expenses recorded today</Text>
           <Text style={styles.summaryValue}>GH₵ {money(todayTotal)}</Text>
@@ -71,7 +89,7 @@ export default function ExpensesScreen() {
           <Text style={styles.label}>NOTE (OPTIONAL)</Text>
           <TextInput value={note} onChangeText={setNote} placeholder="Extra details or reference" style={styles.input} placeholderTextColor="#9AA69E" />
           <Pressable disabled={saving} onPress={submit} style={[styles.saveButton, saving && { opacity: 0.6 }]}><Ionicons name="checkmark-circle-outline" size={19} color="#FFFFFF" /><Text style={styles.saveText}>{saving ? 'Saving...' : 'Save expense'}</Text></Pressable>
-          <Text style={styles.hint}>Expenses are stored locally on this device. Cloud sync is not connected yet.</Text>
+          <Text style={styles.hint}>Expenses are saved on this device first. Sync them to your active cloud business when you are online.</Text>
         </View>
         <View style={styles.historyHeader}><Text style={styles.cardTitle}>Expense history</Text><Text style={styles.count}>{expenses.length} records</Text></View>
         {expenses.length === 0 ? <View style={styles.empty}><Ionicons name="receipt-outline" size={25} color={GREEN} /><Text style={styles.emptyTitle}>No expenses recorded</Text><Text style={styles.emptyText}>Add costs such as rent, transport, electricity, wages or supplies.</Text></View> : expenses.map(item => (
@@ -91,6 +109,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 },
   eyebrow: { color: GREEN, fontSize: 10, fontWeight: '800', letterSpacing: 1 }, title: { color: DARK, fontSize: 24, fontWeight: '800', marginTop: 5 }, subtitle: { color: '#718078', fontSize: 12, marginTop: 5 },
   headerIcon: { width: 46, height: 46, borderRadius: 15, backgroundColor: '#E8F5E9', alignItems: 'center', justifyContent: 'center' },
+  syncButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: GREEN, borderRadius: 11, paddingVertical: 12, paddingHorizontal: 13, marginBottom: 15 }, syncText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
   summary: { backgroundColor: DARK, borderRadius: 16, padding: 18, marginBottom: 16 }, summaryLabel: { color: '#C4E8D1', fontSize: 11 }, summaryValue: { color: '#FFFFFF', fontSize: 25, fontWeight: '900', marginTop: 7 }, summaryFoot: { color: '#C4E8D1', fontSize: 10, marginTop: 5 },
   card: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 15, borderWidth: 1, borderColor: '#E6EEE8' }, cardTitle: { color: DARK, fontSize: 16, fontWeight: '800' },
   label: { color: '#68766E', fontSize: 9, fontWeight: '800', letterSpacing: 0.5, marginTop: 15, marginBottom: 7 },
