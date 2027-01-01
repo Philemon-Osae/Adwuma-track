@@ -156,3 +156,8 @@ Members can update their own display name from Team management. The Activity Log
 ### In-app system health checks
 
 The hidden route `/(tabs)/health` is available from the dashboard's **System health** shortcut. It runs read-only checks for internet reachability, Supabase environment configuration, signed-in session, cloud business availability, active branch, business membership, local data access and likely pending sync records. It does not write test records or change business data. A passing check is not proof of SMS delivery, payment processing, background sync or multi-device concurrency; those still need device-based acceptance tests. The implementation is in `utils/healthCheck.js` and `app/(tabs)/health.js`.
+
+
+### Guided acceptance testing
+
+The dashboard includes **Acceptance testing**, a manual checklist for the first-time user journey: SMS phone verification, business setup, owner membership and main branch, product creation, a small cash sale, branch stock deduction, cloud sync and final health checks. Each step links to the relevant app screen and can be marked passed, needs fixing or not tested. Progress is stored locally on the device. The checklist does not generate test records, send OTPs, or certify the app automatically. Use a dedicated test account and test business because any sales or products created during the test are real business records. Implementation: `app/(tabs)/acceptance.js`.
