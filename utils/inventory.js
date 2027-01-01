@@ -1,13 +1,20 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { saveLocalStockMovement } from './stockMovements';
 import { refreshLowStockReminder } from './lowStockNotifications';
+import { getLocalBranchContext } from './branchContext';
+import { getBranchStockQuantity, setBranchStockQuantity } from './branchStock';
 
 export const INVENTORY_KEY = '@adwuma_track_inventory_v1';
 
 export async function getLocalProducts() {
   try {
     const raw = await AsyncStorage.getItem(INVENTORY_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const products = raw ? JSON.parse(raw) : [];
+    const { branchId } = await getLocalBranchContext();
+    return Promise.all(products.map(async product => ({
+      ...product,
+      quantity: await getBranchStockQuantity(product.id, branchId, product.quantity),
+    })));
   } catch {
     return [];
   }
@@ -19,7 +26,9 @@ export async function saveLocalProduct(product) {
   if (barcode && products.some(item => String(item.barcode || '').trim() === barcode)) {
     throw new Error('This barcode is already assigned to another product on this device.');
   }
+  const context = await getLocalBranchContext();
   const updated = [{ ...product, barcode: barcode || null }, ...products];
+  await setBranchStockQuantity(product.id, context.branchId, Number(product.quantity || 0));
   await AsyncStorage.setItem(INVENTORY_KEY, JSON.stringify(updated));
   if (Number(product.quantity || 0) > 0) {
     await saveLocalStockMovement({
@@ -40,6 +49,7 @@ export async function saveLocalProduct(product) {
 
 export async function adjustLocalStock(productId, difference, reason = 'Manual adjustment') {
   const products = await getLocalProducts();
+  const context = await getLocalBranchContext();
   const product = products.find(item => item.id === productId);
   if (!product) throw new Error('Product not found.');
   const before = Number(product.quantity || 0);
@@ -53,6 +63,7 @@ export async function adjustLocalStock(productId, difference, reason = 'Manual a
     : item
   );
   await AsyncStorage.setItem(INVENTORY_KEY, JSON.stringify(updated));
+  await setBranchStockQuantity(productId, context.branchId, after);
   try {
     await saveLocalStockMovement({
       id: `adjust-${Date.now()}-${productId}`,
@@ -67,6 +78,7 @@ export async function adjustLocalStock(productId, difference, reason = 'Manual a
     });
   } catch (error) {
     await AsyncStorage.setItem(INVENTORY_KEY, JSON.stringify(products));
+    await setBranchStockQuantity(productId, context.branchId, before);
     throw error;
   }
   await refreshLowStockReminder().catch(() => {});
