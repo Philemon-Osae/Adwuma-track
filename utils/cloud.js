@@ -856,6 +856,7 @@ async function fetchAllBusinessRows(client, table, businessId, orderColumn = 'cr
     const { data, error } = await client.from(table).select('*')
       .eq('business_id', businessId)
       .order(orderColumn, { ascending: true })
+      .order('id', { ascending: true })
       .range(offset, offset + pageSize - 1);
     if (error) throw error;
     rows.push(...(data || []));
