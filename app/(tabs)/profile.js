@@ -65,10 +65,13 @@ export default function ProfileScreen() {
     setCloudBusy(true);
     try {
       await setActiveBusinessId(id);
-      const workspace = await getCloudWorkspace();
+      const [workspace, profile] = await Promise.all([getCloudWorkspace(), getBusinessProfile()]);
       setCloudBusiness(workspace.business);
       setCloudChoices(workspace.businesses);
-      setCloudMessage('Active cloud business: ' + workspace.business.name);
+      setForm({ name: profile.name || '', type: profile.type || '', ownerName: profile.ownerName || '', phone: profile.phone || '', email: profile.email || '', location: profile.location || '' });
+      setSavedAt(profile.updatedAt);
+      setSaved(Boolean(profile.updatedAt));
+      setCloudMessage('Active cloud business: ' + workspace.business.name + '. Its offline records are now isolated on this device.');
     } catch (error) { Alert.alert('Could not switch business', error.message || 'Please try again.'); }
     finally { setCloudBusy(false); }
   }
