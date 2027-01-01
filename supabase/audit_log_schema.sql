@@ -26,3 +26,5 @@ create policy "Members can append their own audit logs" on public.audit_logs for
 );
 revoke all on public.audit_logs from anon, public;
 grant select, insert on public.audit_logs to authenticated;
+create index if not exists audit_logs_actor_id_idx on public.audit_logs (actor_id);
+create index if not exists audit_logs_branch_id_idx on public.audit_logs (branch_id);
