@@ -18,7 +18,7 @@ To make business management simple, accessible and reliable for every trader.
 - Expense tracking
 - Financial reports
 - Offline transactions
-- Automatic data synchronization
+- Manual cloud backup for inventory (initial sync workflow)
 
 ## Technology Stack
 
