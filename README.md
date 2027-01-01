@@ -30,6 +30,28 @@ To make business management simple, accessible and reliable for every trader.
 - PostgreSQL
 - AsyncStorage
 
+## Expo SDK 58 development setup
+
+Adwuma Track targets Expo SDK 58 for the Expo Go SDK 58 installed on the current test phone. The SDK 58 baseline uses React Native 0.88 and React 19.3. Use Node.js 22.13 or newer.
+
+After cloning or pulling the latest repository changes, run these commands from the project root:
+
+```bash
+npm install
+npx expo install --fix
+npx expo-doctor@latest
+npx expo install --check
+npx expo lint
+```
+
+The Expo install fixer aligns Expo modules and supported native dependencies with the SDK version. Do not skip this step after changing SDK versions. Start the Metro server for a phone on a different network with:
+
+```bash
+npx expo start --tunnel
+```
+
+Expo Go is for development and feature checks. Verify both Android and iOS on physical devices; a successful dependency check is not a substitute for device testing. For production distribution, plan a development/production build rather than relying on Expo Go.
+
 ## Target Market
 
 Small business owners, shopkeepers, retailers and traders in Ghana.
