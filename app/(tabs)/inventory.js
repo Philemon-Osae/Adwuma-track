@@ -94,13 +94,27 @@ export default function InventoryScreen() {
 
   const changeStock = async (product, difference) => {
     if (difference < 0 && Number(product.quantity) <= 0) return;
-    try {
-      const updated = await adjustLocalStock(product.id, difference, difference > 0 ? 'Manual stock increase' : 'Manual stock decrease');
-      setProducts(updated);
-      setMovements(await getLocalStockMovements());
-    } catch (error) {
-      Alert.alert('Stock not updated', error.message || 'Please try again.');
+    const applyChange = async () => {
+      try {
+        const updated = await adjustLocalStock(product.id, difference, difference > 0 ? 'Manual stock increase' : 'Manual stock decrease');
+        setProducts(updated);
+        setMovements(await getLocalStockMovements());
+      } catch (error) {
+        Alert.alert('Stock not updated', error.message || 'Please try again.');
+      }
+    };
+    if (difference < 0) {
+      Alert.alert(
+        'Reduce stock?',
+        `Remove 1 ${product.unit || 'unit'} from ${product.name}? This will be recorded in stock movement history.`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Reduce stock', style: 'destructive', onPress: applyChange }
+        ]
+      );
+      return;
     }
+    await applyChange();
   };
 
 
@@ -301,9 +315,12 @@ export default function InventoryScreen() {
             <Pressable onPress={() => { setSearchQuery(''); setStockFilter('all'); }} style={styles.clearFiltersButton}><Text style={styles.clearFiltersText}>Clear search and filters</Text></Pressable>
           </View>
         ) : filteredProducts.map(product => {
-          const isLow = Number(product.quantity) <= Number(product.lowStockThreshold);
+          const quantityOnHand = Number(product.quantity || 0);
+          const isOut = quantityOnHand <= 0;
+          const isLow = !isOut && quantityOnHand <= Number(product.lowStockThreshold);
+          const stockLabel = isOut ? 'OUT OF STOCK' : isLow ? 'LOW STOCK' : 'IN STOCK';
           return (
-            <View key={product.id} style={styles.productCard}>
+            <View key={product.id} style={[styles.productCard, isOut && styles.outOfStockCard]}>
               <View style={styles.productTop}>
                 <View style={styles.productIcon}><Ionicons name="pricetag-outline" size={19} color={GREEN} /></View>
                 <View style={styles.productDetails}>
@@ -311,7 +328,7 @@ export default function InventoryScreen() {
                   <Text style={styles.productMeta}>{product.sku ? product.sku + ' · ' : ''}Per {product.unit}</Text>
                   {product.barcode ? <Text style={styles.productMeta}>Barcode: {product.barcode}</Text> : null}
                 </View>
-                <View style={[styles.stockBadge, isLow && styles.lowBadge]}><Text style={[styles.stockBadgeText, isLow && styles.lowBadgeText]}>{isLow ? 'LOW STOCK' : 'IN STOCK'}</Text></View>
+                <View style={[styles.stockBadge, isLow && styles.lowBadge, isOut && styles.outBadge]}><Text style={[styles.stockBadgeText, isLow && styles.lowBadgeText, isOut && styles.outBadgeText]}>{stockLabel}</Text></View>
               </View>
               <View style={styles.productPrices}>
                 <View><Text style={styles.priceLabel}>SELLING PRICE</Text><Text style={styles.priceValue}>GH₵ {money(product.sellingPrice)}</Text></View>
@@ -321,11 +338,11 @@ export default function InventoryScreen() {
               <View style={styles.stockControls}>
                 <Text style={styles.adjustLabel}>Adjust stock</Text>
                 <View style={styles.adjustButtons}>
-                  <Pressable onPress={() => changeStock(product, -1)} style={styles.adjustButton}><Ionicons name="remove" size={18} color={DARK} /></Pressable>
-                  <Pressable onPress={() => changeStock(product, 1)} style={styles.adjustButton}><Ionicons name="add" size={18} color={DARK} /></Pressable>
+                  <Pressable disabled={isOut} onPress={() => changeStock(product, -1)} accessibilityRole="button" accessibilityLabel={`Reduce ${product.name} stock by one`} style={[styles.adjustButton, isOut && styles.adjustButtonDisabled]}><Ionicons name="remove" size={18} color={isOut ? '#AAB4AD' : DARK} /></Pressable>
+                  <Pressable onPress={() => changeStock(product, 1)} accessibilityRole="button" accessibilityLabel={`Increase ${product.name} stock by one`} style={styles.adjustButton}><Ionicons name="add" size={18} color={DARK} /></Pressable>
                 </View>
               </View>
-              {isLow && <Text style={styles.lowNotice}><Ionicons name="warning-outline" size={13} color="#A36B14" /> Restock soon · Alert level: {product.lowStockThreshold} {product.unit}</Text>}
+              {(isLow || isOut) && <Text style={[styles.lowNotice, isOut && styles.outNotice]}><Ionicons name="warning-outline" size={13} color={isOut ? '#A33D32' : '#A36B14'} /> {isOut ? 'No stock available · Restock this product' : `Restock soon · Alert level: ${product.lowStockThreshold} ${product.unit}`}</Text>}
             </View>
           );
         })}
@@ -397,6 +414,10 @@ const styles = StyleSheet.create({
   stockBadgeText: { color: DARK, fontSize: 8, fontWeight: '800' },
   lowBadge: { backgroundColor: '#FFF2D9' },
   lowBadgeText: { color: '#9A6412' },
+  outOfStockCard: { borderColor: '#F0D6D2' },
+  outBadge: { backgroundColor: '#FCEAE7' },
+  outBadgeText: { color: '#A33D32' },
+  outNotice: { color: '#A33D32' },
   productPrices: { flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 1, borderBottomWidth: 1, borderColor: '#EEF2EF', paddingVertical: 12, marginTop: 13 },
   priceLabel: { color: '#8B978F', fontSize: 8, fontWeight: '700' },
   priceValue: { color: DARK, fontSize: 11, fontWeight: '800', marginTop: 5 },
@@ -404,6 +425,7 @@ const styles = StyleSheet.create({
   adjustLabel: { color: '#718078', fontSize: 10, fontWeight: '700' },
   adjustButtons: { flexDirection: 'row', gap: 8 },
   adjustButton: { width: 31, height: 29, borderRadius: 9, backgroundColor: '#E8F5E9', alignItems: 'center', justifyContent: 'center' },
+  adjustButtonDisabled: { backgroundColor: '#F0F2F0' },
   lowNotice: { color: '#94651A', fontSize: 10, marginTop: 9 },
   historyHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 23, marginBottom: 11 }, historyEmpty: { backgroundColor: '#FFFFFF', borderRadius: 13, padding: 15, borderWidth: 1, borderColor: '#E6EEE8', flexDirection: 'row', alignItems: 'center', gap: 10 }, historyEmptyText: { color: '#849188', fontSize: 10, lineHeight: 15, flex: 1 }, movementRow: { backgroundColor: '#FFFFFF', borderRadius: 13, padding: 12, marginBottom: 8, borderWidth: 1, borderColor: '#E6EEE8', flexDirection: 'row', alignItems: 'center', gap: 9 }, movementIcon: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' }, movementIn: { backgroundColor: '#E8F5E9' }, movementOut: { backgroundColor: '#FCECE9' }, movementInfo: { flex: 1 }, movementName: { color: DARK, fontSize: 11, fontWeight: '800' }, movementMeta: { color: '#849188', fontSize: 9, marginTop: 3 }, movementBalance: { color: '#63766A', fontSize: 9, marginTop: 3 }, movementQty: { fontSize: 12, fontWeight: '900' },
   footer: { color: '#89958D', fontSize: 10, lineHeight: 16, textAlign: 'center', marginTop: 15 }
