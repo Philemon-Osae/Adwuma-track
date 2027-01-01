@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getLocalBranchContext } from './branchContext';
 import { appendAuditEvent } from './auditLog';
+import { getLocalSales } from './sales';
 
 export const DEBT_PAYMENTS_KEY = '@adwuma_track_debt_payments_v1';
 
@@ -29,7 +30,14 @@ export async function recordDebtPayment(payment) {
   const amount = Number(payment.amount);
   if (!customerName) throw new Error('Enter the customer name.');
   if (!Number.isFinite(amount) || amount <= 0) throw new Error('Payment amount must be greater than zero.');
-  const payments = await getLocalDebtPayments();
+  if (Math.abs(amount * 100 - Math.round(amount * 100)) > 0.000001) throw new Error('Payments can have up to 2 decimal places.');
+  const paymentMethod = payment.paymentMethod || 'Cash';
+  if (!['Cash', 'MoMo'].includes(paymentMethod)) throw new Error('Choose Cash or MoMo as the repayment method.');
+  const [payments, sales] = await Promise.all([getLocalDebtPayments(), getLocalSales()]);
+  const debtorKey = payment.customerId || customerKey(customerName);
+  const debtor = getDebtorBalances(sales, payments).find(item => item.key === debtorKey);
+  if (!debtor || debtor.balance <= 0) throw new Error('This customer has no outstanding balance on this device. Refresh the debtor list.');
+  if (amount > debtor.balance + 0.001) throw new Error('The repayment is higher than the latest outstanding balance of GH₵ ' + debtor.balance.toFixed(2) + '. Refresh the debtor list and try again.');
   const branchContext = await getLocalBranchContext();
   const record = {
     ...branchContext,
@@ -38,8 +46,8 @@ export async function recordDebtPayment(payment) {
     customerKey: customerKey(customerName),
     customerId: payment.customerId || null,
     amount: Number(amount.toFixed(2)),
-    paymentMethod: payment.paymentMethod || 'Cash',
-    note: String(payment.note || '').trim(),
+    paymentMethod,
+    note: String(payment.note || '').trim().slice(0, 240),
     createdAt: new Date().toISOString(),
     syncStatus: 'pending'
   };
