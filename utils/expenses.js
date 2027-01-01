@@ -11,6 +11,13 @@ export async function getLocalExpenses() {
   }
 }
 
+export async function updateLocalExpense(id, patch) {
+  const current = await getLocalExpenses();
+  const updated = current.map(item => item.id === id ? { ...item, ...patch } : item);
+  await AsyncStorage.setItem(EXPENSES_KEY, JSON.stringify(updated));
+  return updated.find(item => item.id === id) || null;
+}
+
 export async function saveLocalExpense(expense) {
   const amount = Number(expense.amount);
   if (!Number.isFinite(amount) || amount <= 0) throw new Error('Expense amount must be greater than zero.');
