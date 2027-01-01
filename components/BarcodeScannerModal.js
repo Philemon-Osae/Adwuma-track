@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 const GREEN = '#00A651';
 const DARK = '#0A4D2E';
 export default function BarcodeScannerModal({ visible, onClose, onScanned, title = 'Scan barcode' }) {
+  const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
   const [scanned, setScanned] = useState(false);
   useEffect(() => { if (visible) setScanned(false); }, [visible]);
@@ -18,7 +20,7 @@ export default function BarcodeScannerModal({ visible, onClose, onScanned, title
   };
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <View style={styles.page}>
+      <View style={[styles.page, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 }]}>
         <View style={styles.header}>
           <View><Text style={styles.eyebrow}>ADWUMA TRACK</Text><Text style={styles.title}>{title}</Text></View>
           <Pressable onPress={onClose} style={styles.close}><Ionicons name="close" size={23} color={DARK} /></Pressable>
@@ -41,7 +43,7 @@ export default function BarcodeScannerModal({ visible, onClose, onScanned, title
   );
 }
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#F7FAF7', paddingTop: 48, paddingHorizontal: 18, paddingBottom: 20 },
+  page: { flex: 1, backgroundColor: '#F7FAF7', paddingTop: 12, paddingHorizontal: 18, paddingBottom: 12 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 },
   eyebrow: { color: GREEN, fontSize: 10, fontWeight: '800', letterSpacing: 1 }, title: { color: DARK, fontSize: 20, fontWeight: '800', marginTop: 4 },
   close: { width: 42, height: 42, borderRadius: 13, backgroundColor: '#E8F5E9', alignItems: 'center', justifyContent: 'center' },
