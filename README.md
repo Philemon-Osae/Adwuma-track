@@ -81,3 +81,8 @@ Every saved sale in the Sales screen has **Share PDF** and **Print** actions. Re
 ## Sales returns and refunds
 
 From a saved sale, choose **Return items**, select a sold line and enter a quantity. The app prevents returning more than the quantity originally sold (less earlier returns), restores stock locally, and records a `sale_return` stock movement with an optional reason. Cash and MoMo returns are recorded as refunds due; credit returns reduce the customer's outstanding balance. Reports calculate net sales and cost of goods after recorded returns. **Important:** return/refund financial records remain on this device and are not uploaded to Supabase. The returned-stock movement can sync to Supabase inventory as `sale_return`, but cloud sales totals and payments are not yet adjusted by the return.
+
+
+## Suppliers and purchase payables
+
+The Suppliers screen maintains a local supplier directory and calculates outstanding balances from stock purchases, amounts paid at purchase time, and later Cash/MoMo payments. When recording a stock purchase, leave **Amount paid now** blank to mark it fully paid, or enter a smaller amount to record a payable. A supplier name is required for purchases with an unpaid balance. Later payments cannot exceed the outstanding balance. Supplier records and payments are stored on this device and are not synced to Supabase yet.
