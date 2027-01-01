@@ -25,7 +25,6 @@ export default function InventoryScreen() {
   const [purchaseQuantity, setPurchaseQuantity] = useState('1');
   const [purchaseUnitCost, setPurchaseUnitCost] = useState('');
   const [purchaseAmountPaid, setPurchaseAmountPaid] = useState('');
-  const [purchaseAmountPaid, setPurchaseAmountPaid] = useState('');
   const [supplier, setSupplier] = useState('');
   const [purchaseNote, setPurchaseNote] = useState('');
   const [savingPurchase, setSavingPurchase] = useState(false);
