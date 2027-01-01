@@ -76,7 +76,7 @@ export default function BranchesScreen() {
   }
 
   return (
-    <ScrollView style={styles.page} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <ScrollView style={styles.page} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
       <Text style={styles.eyebrow}>BUSINESS LOCATIONS</Text>
       <Text style={styles.title}>Branches</Text>
       <Text style={styles.subtitle}>Manage your shop locations and choose where new cloud sales, expenses, purchases and stock movements are recorded.</Text>
