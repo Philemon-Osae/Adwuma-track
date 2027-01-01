@@ -44,7 +44,7 @@ export default function DebtorsScreen() {
     }
     setSaving(true);
     try {
-      await recordDebtPayment({ customerName: selected.name, amount: value, paymentMethod: method, note });
+      await recordDebtPayment({ customerName: selected.name, customerId: selected.customerId || null, amount: value, paymentMethod: method, note });
       setAmount('');
       setNote('');
       setSelected(null);
