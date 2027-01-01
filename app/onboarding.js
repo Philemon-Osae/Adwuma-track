@@ -76,7 +76,7 @@ export default function OnboardingScreen() {
 
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         <View style={styles.brandIcon}><Ionicons name="storefront" size={29} color="#FFFFFF" /></View>
         <Text style={styles.brand}>LET'S SET UP YOUR BUSINESS</Text>
         <Text style={styles.tagline}>A few details now. A clearer business picture every day.</Text>
