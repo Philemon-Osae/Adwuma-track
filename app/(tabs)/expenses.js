@@ -65,7 +65,7 @@ export default function ExpensesScreen() {
 
   return (
     <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         <View style={styles.header}>
           <View><Text style={styles.eyebrow}>BUSINESS COSTS</Text><Text style={styles.title}>Expenses</Text><Text style={styles.subtitle}>Record the money your shop spends.</Text></View>
           <View style={styles.headerIcon}><Ionicons name="wallet-outline" size={25} color={GREEN} /></View>
