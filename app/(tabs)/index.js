@@ -73,6 +73,7 @@ export default function HomeScreen() {
       <Action label="Customers" icon="person-add-outline" onPress={() => router.push('/(tabs)/customers')} />
       <Action label="Suppliers & payables" icon="business-outline" onPress={() => router.push('/(tabs)/suppliers')} />
       <Action label="Manage branches" icon="git-branch-outline" onPress={() => router.push('/(tabs)/branches')} />
+      <Action label="Transfer stock" icon="swap-horizontal-outline" onPress={() => router.push('/(tabs)/transfers')} />
       <Action label="Sync Center" icon="cloud-upload-outline" onPress={() => router.push('/(tabs)/sync')} />
       <Action label="Business profile" icon="storefront-outline" onPress={() => router.push('/(tabs)/profile')} />
       <Action label="Reports & analytics" icon="bar-chart-outline" onPress={() => router.push('/(tabs)/reports')} />
