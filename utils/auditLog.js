@@ -22,13 +22,26 @@ export async function appendAuditEvent({ action, entityType, entityId = null, su
 }
 export async function updateLocalAuditEvent(id, patch) { const rows = await getLocalAuditLogs(); const updated = rows.map(row => row.id === id ? { ...row, ...patch } : row); await AsyncStorage.setItem(AUDIT_LOGS_KEY, JSON.stringify(updated)); return updated.find(row => row.id === id) || null; }
 export async function getActivityLog(limit = 200) {
- const client = requireSupabase(); const { data: auth, error: authError } = await client.auth.getUser(); if (authError) throw authError;
- const user = auth.user; if (!user) return (await getLocalAuditLogs()).filter(row => !row.cloudSynced).slice(0,limit);
- const { data: memberships, error: membershipError } = await client.from('business_members').select('business_id').eq('user_id',user.id).eq('status','active'); if (membershipError) throw membershipError;
- const ids = (memberships || []).map(row => row.business_id);
- if (!ids.length) return (await getLocalAuditLogs()).filter(row => !row.cloudSynced).slice(0,limit);
- const { data, error } = await client.from('audit_logs').select('id,business_id,branch_id,actor_id,action,entity_type,entity_id,summary,metadata,occurred_at,created_at,client_event_id').in('business_id',ids).order('occurred_at',{ascending:false}).limit(limit); if (error) throw error;
- const cloud = (data || []).map(row => ({...row,cloudSynced:true})); const seen = new Set(cloud.map(row => row.business_id + ':' + row.client_event_id));
- const local = (await getLocalAuditLogs()).filter(row => !row.cloudSynced && ids.includes(row.businessId) && !seen.has(row.businessId + ':' + row.clientEventId));
- return [...cloud,...local].sort((a,b)=>new Date(b.occurred_at || b.occurredAt || 0)-new Date(a.occurred_at || a.occurredAt || 0)).slice(0,limit);
+ const localRows = await getLocalAuditLogs();
+ const client = requireSupabase();
+ const { data: auth, error: authError } = await client.auth.getSession();
+ const user = auth?.session?.user;
+ if (authError || !user) return localRows.filter(row => !row.cloudSynced).slice(0,limit);
+ try {
+  const { data: memberships, error: membershipError } = await client.from('business_members')
+   .select('business_id').eq('user_id',user.id).eq('status','active');
+  if (membershipError) throw membershipError;
+  const ids = (memberships || []).map(row => row.business_id);
+  if (!ids.length) return localRows.filter(row => !row.cloudSynced).slice(0,limit);
+  const { data, error } = await client.from('audit_logs')
+   .select('id,business_id,branch_id,actor_id,action,entity_type,entity_id,summary,metadata,occurred_at,created_at,client_event_id')
+   .in('business_id',ids).order('occurred_at',{ascending:false}).limit(limit);
+  if (error) throw error;
+  const cloud = (data || []).map(row => ({...row,cloudSynced:true}));
+  const seen = new Set(cloud.map(row => row.business_id + ':' + row.client_event_id));
+  const pending = localRows.filter(row => !row.cloudSynced && ids.includes(row.businessId) && !seen.has(row.businessId + ':' + row.clientEventId));
+  return [...cloud,...pending].sort((a,b)=>new Date(b.occurred_at || b.occurredAt || 0)-new Date(a.occurred_at || a.occurredAt || 0)).slice(0,limit);
+ } catch {
+  return localRows.filter(row => !row.cloudSynced).slice(0,limit);
+ }
 }
