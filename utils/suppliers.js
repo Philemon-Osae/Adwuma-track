@@ -66,3 +66,16 @@ export function getSupplierBalances(suppliers, purchases, payments) {
     return { ...supplier, totalPurchases: purchased, totalPaid: paidOnPurchase + laterPayments, balance: Math.max(0, Number((purchased - paidOnPurchase - laterPayments).toFixed(2))) };
   });
 }
+
+export async function updateLocalSupplierPatch(id, patch) {
+  const all = await getLocalSuppliers();
+  const updated = all.map(item => item.id === id ? { ...item, ...patch, updatedAt: new Date().toISOString() } : item);
+  await AsyncStorage.setItem(SUPPLIERS_KEY, JSON.stringify(updated));
+  return updated.find(item => item.id === id) || null;
+}
+export async function updateLocalSupplierPaymentPatch(id, patch) {
+  const all = await getLocalSupplierPayments();
+  const updated = all.map(item => item.id === id ? { ...item, ...patch } : item);
+  await AsyncStorage.setItem(SUPPLIER_PAYMENTS_KEY, JSON.stringify(updated));
+  return updated.find(item => item.id === id) || null;
+}
