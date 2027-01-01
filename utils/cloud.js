@@ -9,6 +9,7 @@ import { getLocalDebtPayments, updateLocalDebtPayment } from './debts';
 import { getLocalExpenses, updateLocalExpense } from './expenses';
 import { getLocalSuppliers, getLocalSupplierPayments, updateLocalSupplierPatch, updateLocalSupplierPaymentPatch } from './suppliers';
 import { getLocalPurchases, updateLocalPurchasePatch } from './purchases';
+import { AUDIT_LOGS_KEY, getLocalAuditLogs, updateLocalAuditEvent } from './auditLog';
 
 export const ACTIVE_BUSINESS_KEY = '@adwuma_track_active_business_v1';
 export const ACTIVE_BRANCH_KEY_PREFIX = '@adwuma_track_active_branch_v1:';
@@ -89,6 +90,7 @@ const LOCAL_WORKSPACE_KEYS = [
   '@adwuma_track_purchases_v1',
   '@adwuma_track_business_profile_v1',
   BRANCH_STOCK_KEY,
+  AUDIT_LOGS_KEY,
 ];
 const LOCAL_WORKSPACE_SNAPSHOT_PREFIX = '@adwuma_track_workspace_snapshot_v1:';
 
@@ -650,6 +652,61 @@ export async function syncLocalSales() {
     syncedCount += 1;
   }
   return { syncedCount, skippedCount, totalSales: localSales.length, businessName: workspace.business.name, inventory: inventoryResult };
+}
+
+export async function syncLocalAuditLogs() {
+  const client = requireSupabase();
+  const user = await getSignedInUser();
+  if (!user) throw new Error('Sign in before syncing the activity log.');
+  const workspace = await getCloudWorkspace();
+  if (!workspace.business) throw new Error('Create a cloud business before syncing the activity log.');
+  const rows = (await getLocalAuditLogs()).filter(item => !item.cloudSynced && item.businessId === workspace.business.id);
+  let syncedCount = 0;
+  for (const original of rows) {
+    if (!original.actorId || original.actorId !== user.id) {
+      throw new Error('An offline activity event was created by a different or unavailable signed-in user. Sign in with the original account before syncing it.');
+    }
+    if (original.branchId) {
+      const { data: branch, error: branchError } = await client.from('branches').select('id')
+        .eq('id', original.branchId).eq('business_id', workspace.business.id).maybeSingle();
+      if (branchError) throw branchError;
+      if (!branch) throw new Error('An activity event references a branch that is not part of this business.');
+    }
+    const payload = {
+      business_id: workspace.business.id,
+      branch_id: original.branchId || null,
+      actor_id: original.actorId,
+      client_event_id: original.clientEventId,
+      action: original.action,
+      entity_type: original.entityType,
+      entity_id: original.entityId,
+      summary: original.summary,
+      metadata: original.metadata || {},
+      occurred_at: original.occurredAt,
+    };
+    const { data: existing, error: lookupError } = await client.from('audit_logs')
+      .select('id,actor_id,action,entity_type,entity_id').eq('business_id', workspace.business.id)
+      .eq('client_event_id', original.clientEventId).maybeSingle();
+    if (lookupError) throw lookupError;
+    if (!existing) {
+      const { error: insertError } = await client.from('audit_logs').insert(payload);
+      if (insertError && insertError.code !== '23505') throw insertError;
+      if (insertError?.code === '23505') {
+        const { data: verified, error: verifyError } = await client.from('audit_logs')
+          .select('id,actor_id,action,entity_type,entity_id').eq('business_id', workspace.business.id)
+          .eq('client_event_id', original.clientEventId).maybeSingle();
+        if (verifyError) throw verifyError;
+        if (!verified || verified.actor_id !== payload.actor_id || verified.action !== payload.action ||
+            verified.entity_type !== payload.entity_type || verified.entity_id !== payload.entity_id) throw insertError;
+      }
+    } else if (existing.actor_id !== payload.actor_id || existing.action !== payload.action ||
+        existing.entity_type !== payload.entity_type || existing.entity_id !== payload.entity_id) {
+      throw new Error('An activity event ID already exists with different details. It was not marked as synced.');
+    }
+    await updateLocalAuditEvent(original.id, { cloudSynced: true, cloudBusinessId: workspace.business.id });
+    syncedCount += 1;
+  }
+  return { syncedCount, totalPending: rows.length, businessName: workspace.business.name };
 }
 
 export async function checkSupabaseConnection() {
