@@ -99,6 +99,7 @@ export async function syncLocalInventory() {
       business_id: workspace.business.id,
       name: String(local.name || '').trim(),
       sku: local.sku ? String(local.sku).trim() : null,
+      barcode: local.barcode ? String(local.barcode).trim() : null,
       base_unit: String(local.unit || 'piece').trim().slice(0, 30) || 'piece',
       buying_price: Number(local.buyingPrice || 0),
       selling_price: Number(local.sellingPrice || 0),
