@@ -78,6 +78,11 @@ export async function setActiveBusinessId(id) {
     await writeLocalWorkspaceSnapshot(previousId, currentSnapshot);
   } else if (!targetSnapshot) {
     await writeLocalWorkspaceSnapshot(id, currentSnapshot);
+  } else {
+    const hasUnassignedLocalData = Object.values(currentSnapshot).some(value => value !== null);
+    if (hasUnassignedLocalData) {
+      await writeLocalWorkspaceSnapshot('__unassigned_local_data__', currentSnapshot);
+    }
   }
 
   if (targetSnapshot) {
