@@ -25,6 +25,7 @@ export async function recordDebtPayment(payment) {
     id: `debt-payment-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     customerName,
     customerKey: customerKey(customerName),
+    customerId: payment.customerId || null,
     amount: Number(amount.toFixed(2)),
     paymentMethod: payment.paymentMethod || 'Cash',
     note: String(payment.note || '').trim(),
@@ -41,7 +42,7 @@ export function getDebtorBalances(sales = [], payments = []) {
   for (const sale of sales) {
     if (sale.paymentMethod !== 'Credit') continue;
     const name = String(sale.customerName || 'Unnamed customer').trim() || 'Unnamed customer';
-    const key = customerKey(name);
+    const key = sale.customerId || customerKey(name);
     const current = grouped.get(key) || { key, name, creditTotal: 0, paidTotal: 0, count: 0, latest: sale.createdAt };
     current.creditTotal += Number(sale.total ?? sale.amount ?? 0);
     current.count += 1;
@@ -49,7 +50,7 @@ export function getDebtorBalances(sales = [], payments = []) {
     grouped.set(key, current);
   }
   for (const payment of payments) {
-    const key = payment.customerKey || customerKey(payment.customerName);
+    const key = payment.customerId || payment.customerKey || customerKey(payment.customerName);
     const current = grouped.get(key);
     if (current) current.paidTotal += Number(payment.amount || 0);
   }
