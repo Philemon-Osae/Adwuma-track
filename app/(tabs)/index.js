@@ -26,12 +26,16 @@ export default function HomeScreen() {
   const [expenses, setExpenses] = useState([]);
   const [debtPayments, setDebtPayments] = useState([]);
   const [business, setBusiness] = useState({ name: 'My Business', type: '', location: '' });
+  const [supplierDue, setSupplierDue] = useState(0);
   useFocusEffect(useCallback(() => {
     getLocalSales().then(setSales);
     getLocalProducts().then(setProducts);
     getLocalExpenses().then(setExpenses);
     getLocalDebtPayments().then(setDebtPayments);
     getBusinessProfile().then(setBusiness);
+    Promise.all([getLocalSuppliers(), getLocalPurchases(), getLocalSupplierPayments()]).then(([suppliers, purchases, supplierPayments]) => {
+      setSupplierDue(getSupplierBalances(suppliers, purchases, supplierPayments).reduce((sum, item) => sum + item.balance, 0));
+    });
   }, []));
   const today = new Date().toDateString();
   const todaysSales = sales.filter(sale => new Date(sale.createdAt).toDateString() === today);
@@ -58,6 +62,7 @@ export default function HomeScreen() {
       <Metric label="Expenses" value={`GH₵ ${money(expenseTotal)}`} note={`${todayExpenses.length} records today`} icon="wallet-outline" />
       <Metric label="Estimated profit" value={`GH₵ ${money(estimatedProfit)}`} note="Net sales − returned stock cost − expenses" icon="analytics-outline" />
       <Metric label="Outstanding debts" value={`GH₵ ${money(outstandingTotal)}`} note="Credit sales less repayments" icon="people-outline" />
+      <Metric label="Supplier payables" value={`GH₵ ${money(supplierDue)}`} note="What your business still owes suppliers" icon="business-outline" />
       <Metric label="Low-stock products" value={String(lowStock)} note={`${products.length} products recorded`} icon="cube-outline" />
     </View>
     <Text style={styles.sectionTitle}>Quick actions</Text><View style={styles.actions}>
@@ -66,7 +71,6 @@ export default function HomeScreen() {
       <Action label="Record expense" icon="wallet-outline" onPress={() => router.push('/(tabs)/expenses')} />
       <Action label="View debtors" icon="people-outline" onPress={() => router.push('/(tabs)/debtors')} />
       <Action label="Customers" icon="person-add-outline" onPress={() => router.push('/(tabs)/customers')} />
-      <Action label="Suppliers & payables" icon="business-outline" onPress={() => router.push('/(tabs)/suppliers')} />
       <Action label="Suppliers & payables" icon="business-outline" onPress={() => router.push('/(tabs)/suppliers')} />
       <Action label="Sync Center" icon="cloud-upload-outline" onPress={() => router.push('/(tabs)/sync')} />
       <Action label="Business profile" icon="storefront-outline" onPress={() => router.push('/(tabs)/profile')} />
