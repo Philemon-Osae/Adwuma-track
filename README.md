@@ -13,7 +13,7 @@ To make business management simple, accessible and reliable for every trader.
 
 - Business management
 - Sales tracking
-- Inventory management with daily low-stock reminders
+- Branch-specific inventory with stock transfers and daily low-stock reminders
 - Customer and debtor management
 - Expense tracking
 - Financial reports
