@@ -10,7 +10,8 @@
     "lint": "expo lint",
     "ios": "expo start --ios",
     "check:expo": "expo install --check",
-    "doctor": "npx expo-doctor"
+    "doctor": "npx expo-doctor",
+    "start:tunnel": "expo start --tunnel"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
