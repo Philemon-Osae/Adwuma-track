@@ -877,6 +877,8 @@ function mergeCloudRecords(localRows, incomingRows) {
     if (existing) {
       const index = result.findIndex(item => item.id === existing.id);
       // Keep the device's local ID and local-only fields while refreshing its cloud-backed values.
+      const localProductIsNewer = existing.updatedAt && incoming.updatedAt &&
+        new Date(existing.updatedAt).getTime() > new Date(incoming.updatedAt).getTime();
       result[index] = {
         ...existing, ...incoming, id: existing.id,
         ...(Array.isArray(existing.returns) && existing.returns.length ? { returns: existing.returns } : {}),
@@ -884,6 +886,11 @@ function mergeCloudRecords(localRows, incomingRows) {
         ...(existing.address && !incoming.address ? { address: existing.address } : {}),
         ...(existing.quantityBefore && !incoming.quantityBefore ? { quantityBefore: existing.quantityBefore } : {}),
         ...(existing.quantityAfter && !incoming.quantityAfter ? { quantityAfter: existing.quantityAfter } : {}),
+        ...(localProductIsNewer ? {
+          name: existing.name, sku: existing.sku, barcode: existing.barcode,
+          unit: existing.unit, buyingPrice: existing.buyingPrice,
+          sellingPrice: existing.sellingPrice, lowStockThreshold: existing.lowStockThreshold,
+        } : {}),
       };
       updated += 1;
     } else {
