@@ -6,6 +6,7 @@ import { adjustLocalStock, getLocalProducts, saveLocalProduct } from '../../util
 import { getLocalStockMovements } from '../../utils/stockMovements';
 import { getLocalPurchases, recordLocalPurchase } from '../../utils/purchases';
 import { syncLocalInventory } from '../../utils/cloud';
+import { areLowStockAlertsEnabled, enableLowStockAlerts, disableLowStockAlerts, refreshLowStockReminder } from '../../utils/lowStockNotifications';
 
 const GREEN = '#00A651';
 const DARK = '#0A4D2E';
@@ -35,12 +36,17 @@ export default function InventoryScreen() {
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [alertsEnabled, setAlertsEnabled] = useState(false);
+  const [alertsBusy, setAlertsBusy] = useState(false);
 
   const loadProducts = useCallback(async () => {
     const [savedProducts, savedMovements, savedPurchases] = await Promise.all([getLocalProducts(), getLocalStockMovements(), getLocalPurchases()]);
     setProducts(savedProducts);
     setMovements(savedMovements);
     setPurchases(savedPurchases);
+    const enabled = await areLowStockAlertsEnabled();
+    setAlertsEnabled(enabled);
+    if (enabled) await refreshLowStockReminder().catch(() => {});
   }, []);
   useFocusEffect(useCallback(() => { loadProducts(); }, [loadProducts]));
 
@@ -116,6 +122,23 @@ export default function InventoryScreen() {
 
   const lowCount = products.filter(product => Number(product.quantity) <= Number(product.lowStockThreshold)).length;
 
+  const toggleLowStockAlerts = async () => {
+    setAlertsBusy(true);
+    try {
+      if (alertsEnabled) {
+        await disableLowStockAlerts();
+        setAlertsEnabled(false);
+        Alert.alert('Stock alerts turned off', 'Daily low-stock reminders have been cancelled.');
+      } else {
+        const result = await enableLowStockAlerts();
+        setAlertsEnabled(true);
+        Alert.alert('Stock alerts enabled', result ? 'Adwuma Track will remind you at 6:00 AM when products are at or below their low-stock levels.' : 'Alerts enabled.');
+      }
+    } catch (error) {
+      Alert.alert('Could not update alerts', error.message || 'Please check notification permissions in your phone settings.');
+    } finally { setAlertsBusy(false); }
+  };
+
   const syncInventory = async () => {
     setSyncing(true);
     try {
@@ -147,6 +170,11 @@ export default function InventoryScreen() {
         <Pressable disabled={syncing} style={styles.purchaseButton} onPress={syncInventory}>
           <Ionicons name="cloud-upload-outline" size={19} color={DARK} />
           <Text style={styles.purchaseButtonText}>{syncing ? 'Syncing inventory…' : 'Sync inventory to cloud'}</Text>
+        </Pressable>
+
+        <Pressable disabled={alertsBusy} style={styles.purchaseButton} onPress={toggleLowStockAlerts}>
+          <Ionicons name={alertsEnabled ? 'notifications-off-outline' : 'notifications-outline'} size={19} color={DARK} />
+          <Text style={styles.purchaseButtonText}>{alertsBusy ? 'Updating alerts…' : alertsEnabled ? 'Turn off daily low-stock alerts' : 'Enable daily low-stock alerts'}</Text>
         </Pressable>
 
         <Pressable style={styles.addButton} onPress={() => setShowForm(!showForm)}>
@@ -253,7 +281,7 @@ export default function InventoryScreen() {
             <Text style={[styles.movementQty, { color: isIncrease ? GREEN : '#A34B40' }]}>{isIncrease ? '+' : ''}{movement.quantityDelta}</Text>
           </View>;
         })}
-        <Text style={styles.footer}>Inventory is stored on this device. Product sales now deduct stock automatically; cloud backup is not connected yet.</Text>
+        <Text style={styles.footer}>Inventory is stored on this device. Sales deduct stock automatically. Daily stock reminders run locally at 6:00 AM when enabled.</Text>
       </ScrollView>
     </KeyboardAvoidingView>
   );
