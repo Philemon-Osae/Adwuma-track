@@ -18,7 +18,7 @@ To make business management simple, accessible and reliable for every trader.
 - Expense tracking
 - Financial reports
 - Offline transactions
-- Central Sync Center for inventory, sales, customers, expenses and debtor repayments
+- Central Sync Center for inventory, sales, customers, expenses, debtor repayments and business activity
 
 ## Technology Stack
 
@@ -127,3 +127,12 @@ New offline sales, stock movements, returns, expenses, supplier purchases, suppl
 ### Per-branch inventory and transfers
 
 Inventory quantities are now branch-specific on the device. When a cloud branch is first selected, any legacy stock that predates branch tracking is adopted by that first branch; additional branches start with zero stock. Sales, purchases, returns and manual adjustments change only the selected/originating branch balance. Branch stock is included in each business's local workspace snapshot so switching businesses does not mix quantities. The **Transfer stock** dashboard action records a paired transfer-out and transfer-in movement, updates both local branch balances immediately, and queues both movements for cloud sync. Supabase's existing `stock_balances` table and movement trigger apply the matching branch-level balance changes. Restore now reads branch balances and preserves pending local movement deltas. **Branch-aware reports are now available:** choose All branches or an individual active branch in Reports & analytics. The combined view includes a branch performance comparison (sales, expenses and estimated net), while an individual view filters sales, expenses, purchases, supplier payables, debt balances and inventory valuation to that branch. Customer repayments are attributed to the original credit sales they settle, and supplier payments are allocated to the oldest unpaid supplier purchases so the branch balance is not based only on where cash was handed over. Records created before branch attribution are not silently assigned to a selected branch; the all-branches view includes them, and a single-branch view shows an unassigned-record warning. Reports continue to use on-device data; a full device-to-device concurrency test remains future work.
+
+
+### Business activity log
+
+The dashboard includes **Activity log**. It records local events for sales, sales returns, new products, manual stock adjustments, stock purchases, branch transfers, operating expenses, debtor repayments and supplier payments. Events capture the business, branch, signed-in actor ID, event time and a small set of action details; customer phone numbers and addresses are not copied into the audit metadata. Audit capture is best-effort and never blocks an offline business operation.
+
+Activity events are queued in the selected business's local workspace and sync through Sync Center or the app's foreground/network retry. Each event has a client-generated idempotency UUID. Sync verifies the original actor and branch before upload; an event created under another or unavailable account stays pending rather than being attributed to the person who happens to sync it later. The Activity Log can show pending local events without an internet connection.
+
+Supabase stores the events in `audit_logs` with row-level security: active business members can read their business's events, authenticated members can insert only events attributed to their own user ID, and there are no update or delete policies. The SQL is versioned in `supabase/audit_log_schema.sql`. The activity screen currently shows a shortened actor ID, not a team member's display name; named staff attribution requires a member profile/display-name workflow. This is an operational audit trail, not a legally certified accounting ledger.
