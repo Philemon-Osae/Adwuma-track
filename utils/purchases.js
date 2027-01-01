@@ -1,9 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { INVENTORY_KEY } from './inventory';
+import { INVENTORY_KEY, getLocalProducts } from './inventory';
 import { MOVEMENTS_KEY } from './stockMovements';
 import { refreshLowStockReminder } from './lowStockNotifications';
 import { findOrCreateLocalSupplier } from './suppliers';
 import { getLocalBranchContext } from './branchContext';
+import { setBranchStockQuantity } from './branchStock';
 
 const PURCHASES_KEY = '@adwuma_track_purchases_v1';
 
@@ -23,7 +24,7 @@ export async function recordLocalPurchase({ productId, quantity, unitCost, suppl
   if (!Number.isFinite(cost) || cost < 0) throw new Error('Enter a valid unit cost.');
 
   const [products, purchases, movements] = await Promise.all([
-    (async () => { const raw = await AsyncStorage.getItem(INVENTORY_KEY); return raw ? JSON.parse(raw) : []; })(),
+    getLocalProducts(),
     getLocalPurchases(),
     (async () => { const raw = await AsyncStorage.getItem(MOVEMENTS_KEY); return raw ? JSON.parse(raw) : []; })()
   ]);
@@ -65,12 +66,14 @@ export async function recordLocalPurchase({ productId, quantity, unitCost, suppl
   };
 
   await AsyncStorage.setItem(INVENTORY_KEY, JSON.stringify(updatedProducts));
+  await setBranchStockQuantity(productId, branchContext.branchId, after);
   try {
     await AsyncStorage.setItem(PURCHASES_KEY, JSON.stringify([purchase, ...purchases]));
     await AsyncStorage.setItem(MOVEMENTS_KEY, JSON.stringify([movement, ...movements]));
   } catch (error) {
     await Promise.all([
       AsyncStorage.setItem(INVENTORY_KEY, JSON.stringify(products)),
+      setBranchStockQuantity(productId, branchContext.branchId, before),
       AsyncStorage.setItem(PURCHASES_KEY, JSON.stringify(purchases)),
       AsyncStorage.setItem(MOVEMENTS_KEY, JSON.stringify(movements))
     ]);
