@@ -45,7 +45,8 @@ export default function CustomersScreen() {
     <Text style={styles.title}>Customers</Text>
     <Text style={styles.subtitle}>Keep customer contact details together and select registered customers when recording credit sales.</Text>
     <View style={styles.summary}><View><Text style={styles.summaryLabel}>REGISTERED CUSTOMERS</Text><Text style={styles.summaryValue}>{customers.length}</Text></View><Ionicons name="people" size={28} color="#C4E8D1" /></View>
-    <Pressable disabled={syncing || customers.length === 0} style={[styles.syncButton, (syncing || customers.length === 0) && styles.disabled]} onPress={syncCustomers}><Ionicons name=\"cloud-upload-outline\" size={17} color={DARK} /><Text style={styles.syncText}>{syncing ? 'Syncing customers…' : `Sync customers to cloud · ${pendingCount} pending`}</Text></Pressable>\n    <Pressable style={styles.addButton} onPress={openNew}><Ionicons name="person-add-outline" size={18} color="#FFFFFF" /><Text style={styles.addText}>Add customer</Text></Pressable>
+    <Pressable disabled={syncing || customers.length === 0} style={[styles.syncButton, (syncing || customers.length === 0) && styles.disabled]} onPress={syncCustomers}><Ionicons name="cloud-upload-outline" size={17} color={DARK} /><Text style={styles.syncText}>{syncing ? 'Syncing customers…' : `Sync customers to cloud · ${pendingCount} pending`}</Text></Pressable>
+    <Pressable style={styles.addButton} onPress={openNew}><Ionicons name="person-add-outline" size={18} color="#FFFFFF" /><Text style={styles.addText}>Add customer</Text></Pressable>
     {showForm && <View style={styles.form}>
       <Text style={styles.formTitle}>{editing ? 'Edit customer' : 'New customer'}</Text>
       <Text style={styles.label}>FULL NAME *</Text>{field('name', 'Customer name')}
