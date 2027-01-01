@@ -44,15 +44,15 @@ export default function OnboardingScreen() {
 
     setBusy(true);
     try {
+      await createBusinessForCurrentUser({ name: businessName.trim(), type: businessType.trim() });
       await saveBusinessProfile({
-        name: businessName,
-        type: businessType,
-        ownerName,
-        phone,
-        location,
+        name: businessName.trim(),
+        type: businessType.trim(),
+        ownerName: ownerName.trim(),
+        phone: phone.trim(),
+        location: location.trim(),
         email: ''
       });
-      await createBusinessForCurrentUser({ name: businessName, type: businessType });
       router.replace('/(tabs)');
     } catch (error) {
       setMessage(error?.message || 'We could not finish setting up your business. Please try again.');
@@ -66,6 +66,9 @@ export default function OnboardingScreen() {
       value={value}
       onChangeText={onChangeText}
       placeholder={placeholder}
+      accessibilityLabel={placeholder}
+      maxLength={options.maxLength || 100}
+      returnKeyType="done"
       placeholderTextColor="#91A097"
       style={styles.input}
       editable={!busy}
@@ -100,15 +103,15 @@ export default function OnboardingScreen() {
           <Text style={styles.copy}>This creates your business workspace and main branch. You can add more details and team members later.</Text>
 
           <Text style={styles.label}>BUSINESS / SHOP NAME *</Text>
-          {field(businessName, setBusinessName, 'e.g. Adom Provision Store')}
-          <Text style={styles.label}>BUSINESS TYPE</Text>
-          {field(businessType, setBusinessType, 'e.g. Provision shop, fashion, pharmacy')}
+          {field(businessName, setBusinessName, 'e.g. Adom Provision Store', { maxLength: 80 })}
+          <Text style={styles.label}>BUSINESS TYPE (OPTIONAL)</Text>
+          {field(businessType, setBusinessType, 'e.g. Provision shop, fashion, pharmacy', { maxLength: 60 })}
           <Text style={styles.label}>OWNER / CONTACT PERSON *</Text>
-          {field(ownerName, setOwnerName, 'Your full name', { autoCapitalize: 'words' })}
+          {field(ownerName, setOwnerName, 'Your full name', { autoCapitalize: 'words', maxLength: 80 })}
           <Text style={styles.label}>BUSINESS LOCATION (OPTIONAL)</Text>
-          {field(location, setLocation, 'Town, area or market')}
-          <Text style={styles.label}>PHONE NUMBER</Text>
-          {field(phone, setPhone, 'Your account phone number', { keyboardType: 'phone-pad' })}
+          {field(location, setLocation, 'Town, area or market', { maxLength: 100 })}
+          <Text style={styles.label}>ACCOUNT PHONE NUMBER</Text>
+          {field(phone, setPhone, 'Your account phone number', { keyboardType: 'phone-pad', autoCapitalize: 'none', maxLength: 20 })}
 
           <View style={styles.currency}>
             <Ionicons name="cash-outline" size={20} color={GREEN} />
