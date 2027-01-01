@@ -145,7 +145,7 @@ export default function ReportsScreen() {
     // Allocate customer repayments to the oldest credit sales first, so a payment
     // reduces the branch that originally generated the debt, not the branch where
     // the customer happened to pay.
-    const creditSales = [...branchSales].filter(item => item.paymentMethod === 'Credit')
+    const creditSales = [...sales].filter(item => item.paymentMethod === 'Credit')
       .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
     const remainingBySale = new Map(creditSales.map(item => [String(item.id),
       Math.max(0, Number(item.total ?? item.amount ?? 0) - (item.returns || []).reduce((sum, ret) => sum + Number(ret.refundAmount || 0), 0))
@@ -175,12 +175,11 @@ export default function ReportsScreen() {
 
     // Allocate later supplier payments to oldest unpaid purchases for branch-level
     // payable balances; an unmatched remainder remains unallocated.
-    const supplierPurchasesSorted = [...branchPurchases].sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
+    const supplierPurchasesSorted = [...purchases].sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
     const supplierDueByPurchase = new Map(supplierPurchasesSorted.map(item => [String(item.id),
       Math.max(0, Number(item.totalCost || 0) - Number(item.amountPaid ?? item.totalCost ?? 0))
     ]));
-    const supplierPayables = supplierPurchasesSorted.reduce((sum, item) => sum + (supplierDueByPurchase.get(String(item.id)) || 0), 0);
-    const orderedSupplierPayments = [...(branchFilter === 'all' ? supplierPayments : supplierPayments.filter(item => !item.branchId || item.branchId === branchFilter))]
+    const orderedSupplierPayments = [...supplierPayments]
       .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
     for (const payment of orderedSupplierPayments) {
       let left = Number(payment.amount || 0);
@@ -194,14 +193,16 @@ export default function ReportsScreen() {
         left -= applied;
       }
     }
-    const supplierOutstanding = Array.from(supplierDueByPurchase.values()).reduce((sum, value) => sum + value, 0);
+    const supplierOutstanding = supplierPurchasesSorted.filter(item => branchFilter === 'all' || item.branchId === branchFilter)
+      .reduce((sum, item) => sum + (supplierDueByPurchase.get(String(item.id)) || 0), 0);
 
     const selectedProducts = products;
     const inventoryValue = selectedProducts.reduce((sum, item) => {
       const key = String(branchFilter === 'all' ? (branches[0]?.id || '__local_default_branch__') : branchFilter) + ':' + String(item.id);
+      const matchingStock = Object.entries(branchStock).filter(([stockKey]) => stockKey.endsWith(':' + String(item.id)));
       const qty = branchFilter === 'all'
-        ? Object.entries(branchStock).filter(([stockKey]) => stockKey.endsWith(':' + String(item.id))).reduce((total, [, value]) => total + Number(value || 0), 0)
-        : Number(branchStock[key] ?? (item.quantity || 0));
+        ? (matchingStock.length ? matchingStock.reduce((total, [, value]) => total + Number(value || 0), 0) : Number(item.quantity || 0))
+        : Number(branchStock[key] ?? 0);
       return sum + qty * Number(item.buyingPrice || 0);
     }, 0);
     const expenseCategories = new Map();
