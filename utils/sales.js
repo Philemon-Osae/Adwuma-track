@@ -160,7 +160,7 @@ export async function recordSaleReturn(saleId, lineIndex, quantity, reason = '')
     if (movementsRaw == null) await AsyncStorage.removeItem(MOVEMENTS_KEY); else await AsyncStorage.setItem(MOVEMENTS_KEY, movementsRaw);
     throw error;
   }
-  await appendAuditEvent({ action: 'sale_returned', entityType: 'sale_return', entityId: record.id, summary: 'Recorded a return of ' + qty + ' ' + (line.unit || 'units') + ' for GH₵ ' + refundAmount.toFixed(2), metadata: { amount: refundAmount, quantity: qty, saleId: String(saleId) }, occurredAt: record.createdAt });
+  await appendAuditEvent({ action: 'sale_returned', entityType: 'sale_return', entityId: record.id, summary: 'Recorded a return of ' + qty + ' ' + (line.unit || 'units') + ' for GH₵ ' + refundAmount.toFixed(2), metadata: { amount: refundAmount, quantity: qty, saleId: String(saleId) }, occurredAt: record.createdAt, businessId: record.businessId, branchId: record.branchId });
   await refreshLowStockReminder().catch(() => {});
   return { sale: updatedSales.find(item => String(item.id) === String(saleId)), products: updatedProducts, returnRecord: record };
 }
