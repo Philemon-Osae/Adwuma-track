@@ -6,6 +6,8 @@ import { getLocalSales } from '../../utils/sales';
 import { getLocalExpenses } from '../../utils/expenses';
 import { getLocalProducts } from '../../utils/inventory';
 import { getLocalDebtPayments, getDebtorBalances } from '../../utils/debts';
+import { getLocalSuppliers, getLocalSupplierPayments, getSupplierBalances } from '../../utils/suppliers';
+import { getLocalPurchases } from '../../utils/purchases';
 
 const GREEN = '#00A651';
 const DARK = '#0A4D2E';
@@ -55,18 +57,24 @@ export default function ReportsScreen() {
   const [expenses, setExpenses] = useState([]);
   const [products, setProducts] = useState([]);
   const [payments, setPayments] = useState([]);
+  const [suppliers, setSuppliers] = useState([]);
+  const [purchases, setPurchases] = useState([]);
+  const [supplierPayments, setSupplierPayments] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [nextSales, nextExpenses, nextProducts, nextPayments] = await Promise.all([
-        getLocalSales(), getLocalExpenses(), getLocalProducts(), getLocalDebtPayments()
+      const [nextSales, nextExpenses, nextProducts, nextPayments, nextSuppliers, nextPurchases, nextSupplierPayments] = await Promise.all([
+        getLocalSales(), getLocalExpenses(), getLocalProducts(), getLocalDebtPayments(), getLocalSuppliers(), getLocalPurchases(), getLocalSupplierPayments()
       ]);
       setSales(nextSales);
       setExpenses(nextExpenses);
       setProducts(nextProducts);
       setPayments(nextPayments);
+      setSuppliers(nextSuppliers);
+      setPurchases(nextPurchases);
+      setSupplierPayments(nextSupplierPayments);
     } finally {
       setLoading(false);
     }
@@ -88,9 +96,14 @@ export default function ReportsScreen() {
     };
     const rangeSales = sales.filter(item => inRange(item.createdAt));
     const rangeExpenses = expenses.filter(item => inRange(item.createdAt));
+    const rangePurchases = purchases.filter(item => inRange(item.createdAt));
+    const rangeSupplierPayments = supplierPayments.filter(item => inRange(item.createdAt));
     const totalSales = rangeSales.reduce((sum, item) => sum + saleAmount(item), 0);
     const costOfGoods = rangeSales.reduce((sum, item) => sum + saleCost(item), 0);
     const totalExpenses = rangeExpenses.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+    const inventoryPurchases = rangePurchases.reduce((sum, item) => sum + Number(item.totalCost || 0), 0);
+    const supplierPaymentsTotal = rangeSupplierPayments.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+    const supplierOutstanding = getSupplierBalances(suppliers, purchases, supplierPayments).reduce((sum, item) => sum + item.balance, 0);
     const grossProfit = totalSales - costOfGoods;
     const netEstimate = grossProfit - totalExpenses;
     const methods = ['Cash', 'MoMo', 'Credit'].map(method => ({
@@ -121,8 +134,8 @@ export default function ReportsScreen() {
       expenseCategories.set(key, (expenseCategories.get(key) || 0) + Number(item.amount || 0));
     }
     const categoryRows = Array.from(expenseCategories, ([label, amount]) => ({ label, amount })).sort((a, b) => b.amount - a.amount);
-    return { rangeSales, rangeExpenses, totalSales, costOfGoods, totalExpenses, grossProfit, netEstimate, methods, topProducts, debtors, outstanding, inventoryValue, categoryRows };
-  }, [sales, expenses, products, payments, period]);
+    return { rangeSales, rangeExpenses, rangePurchases, rangeSupplierPayments, totalSales, costOfGoods, totalExpenses, inventoryPurchases, supplierPaymentsTotal, supplierOutstanding, grossProfit, netEstimate, methods, topProducts, debtors, outstanding, inventoryValue, categoryRows };
+  }, [sales, expenses, products, payments, suppliers, purchases, supplierPayments, period]);
 
   if (loading) return <View style={styles.loading}><ActivityIndicator size="large" color={GREEN} /><Text style={styles.loadingText}>Preparing your reports…</Text></View>;
 
@@ -137,6 +150,9 @@ export default function ReportsScreen() {
       <MetricCard label="Expenses" value={`GH₵ ${money(report.totalExpenses)}`} note={`${report.rangeExpenses.length} expense records`} icon="receipt-outline" />
       <MetricCard label="Estimated net" value={`GH₵ ${money(report.netEstimate)}`} note="Gross profit less expenses" icon="analytics-outline" positive={report.netEstimate >= 0} />
       <MetricCard label="Outstanding debts" value={`GH₵ ${money(report.outstanding)}`} note="All-time unpaid credit sales" icon="people-outline" />
+      <MetricCard label="Inventory purchases" value={`GH₵ ${money(report.inventoryPurchases)}`} note={`${report.rangePurchases.length} stock purchases; not double-counted as expenses` } icon="cart-outline" />
+      <MetricCard label="Supplier payments" value={`GH₵ ${money(report.supplierPaymentsTotal)}`} note={`${report.rangeSupplierPayments.length} Cash / MoMo payments in period`} icon="wallet-outline" />
+      <MetricCard label="Supplier payables" value={`GH₵ ${money(report.supplierOutstanding)}`} note="All-time balance owed to suppliers" icon="business-outline" />
     </View>
 
     <View style={styles.panel}>
