@@ -26,7 +26,8 @@
     "@supabase/supabase-js": "2.121.0",
     "react-native-url-polyfill": "2.0.0",
     "expo-network": "~8.0.7",
-    "expo-notifications": "~0.32.15"
+    "expo-notifications": "~0.32.15",
+    "expo-camera": "~17.0.8"
   },
   "devDependencies": {
     "@types/react": "~19.1.10",
