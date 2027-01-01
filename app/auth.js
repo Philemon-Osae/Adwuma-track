@@ -29,6 +29,7 @@ export default function AuthScreen() {
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [otp, setOtp] = useState('');
   const [pendingPhone, setPendingPhone] = useState('');
   const [busy, setBusy] = useState(false);
@@ -41,6 +42,7 @@ export default function AuthScreen() {
       const client = requireSupabase();
       const normalizedPhone = normalizeGhanaPhone(phone);
       if (password.length < 8) throw new Error('Your password must be at least 8 characters.');
+      if (mode === 'signup' && password !== confirmPassword) throw new Error('Your passwords do not match. Check both fields and try again.');
 
       if (mode === 'signup') {
         if (fullName.trim().length < 2) throw new Error('Enter your full name.');
@@ -55,6 +57,7 @@ export default function AuthScreen() {
           return;
         }
         setPendingPhone(normalizedPhone);
+        setOtp('');
         setMode('verify');
         setMessage('We sent a verification code by SMS. Enter it below to activate your account.');
       } else {
@@ -125,8 +128,8 @@ export default function AuthScreen() {
             <>
               <Text style={styles.cardTitle}>Verify your phone</Text>
               <Text style={styles.body}>Enter the 6-digit SMS code sent to {pendingPhone}.</Text>
-              <TextInput value={otp} onChangeText={setOtp} keyboardType="number-pad" maxLength={6} placeholder="6-digit code" style={styles.input} />
-              <Pressable onPress={verifyPhone} disabled={busy} style={styles.primaryButton}>
+              <TextInput value={otp} onChangeText={value=>setOtp(value.replace(/\\D/g,'').slice(0,6))} keyboardType="number-pad" maxLength={6} placeholder="6-digit code" accessibilityLabel="Six digit SMS verification code" textContentType="oneTimeCode" autoComplete="sms-otp" style={styles.input} />
+              <Pressable onPress={verifyPhone} disabled={busy||otp.trim().length!==6} style={[styles.primaryButton,(busy||otp.trim().length!==6)&&{opacity:0.55}]}>
                 {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryText}>Verify and continue</Text>}
               </Pressable>
               <Pressable onPress={resendCode} disabled={busy} style={styles.secondaryButton}><Text style={styles.secondaryText}>Resend code</Text></Pressable>
@@ -143,14 +146,15 @@ export default function AuthScreen() {
               <Text style={styles.cardTitle}>{mode === 'signup' ? 'Create your account' : 'Welcome back'}</Text>
               <Text style={styles.body}>{mode === 'signup' ? 'Start managing your business with confidence.' : 'Sign in to continue to your business.'}</Text>
               {mode === 'signup' ? (
-                <TextInput value={fullName} onChangeText={setFullName} placeholder="Full name" autoCapitalize="words" style={styles.input} />
+                <TextInput value={fullName} onChangeText={setFullName} placeholder="Full name" accessibilityLabel="Full name" maxLength={80} autoCapitalize="words" returnKeyType="next" style={styles.input} />
               ) : null}
-              <TextInput value={phone} onChangeText={setPhone} placeholder="Phone number (e.g. 0241234567)" keyboardType="phone-pad" autoCapitalize="none" style={styles.input} />
-              <TextInput value={password} onChangeText={setPassword} placeholder="Password (minimum 8 characters)" secureTextEntry style={styles.input} />
+              <TextInput value={phone} onChangeText={setPhone} placeholder="Phone number (e.g. 0241234567)" accessibilityLabel="Ghana mobile phone number" keyboardType="phone-pad" autoCapitalize="none" maxLength={16} returnKeyType="next" style={styles.input} />
+              <TextInput value={password} onChangeText={setPassword} placeholder="Password (minimum 8 characters)" accessibilityLabel="Password, minimum eight characters" secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType={mode==='signup'?'newPassword':'password'} maxLength={128} style={styles.input} />
+              {mode === 'signup' ? <TextInput value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Confirm password" accessibilityLabel="Confirm password" secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="newPassword" maxLength={128} style={styles.input} /> : null}
               <Pressable onPress={submitAuth} disabled={busy} style={styles.primaryButton}>
                 {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryText}>{mode === 'signup' ? 'Create account and send OTP' : 'Sign in'}</Text>}
               </Pressable>
-              <Pressable onPress={() => { setMode(mode === 'signup' ? 'signin' : 'signup'); setMessage(''); }} style={styles.switchButton}>
+              <Pressable disabled={busy} onPress={() => { setMode(mode === 'signup' ? 'signin' : 'signup'); setConfirmPassword(''); setPassword(''); setMessage(''); }} style={[styles.switchButton,busy&&{opacity:0.5}]}>
                 <Text style={styles.switchText}>{mode === 'signup' ? 'Already have an account? Sign in' : 'New to Adwuma Track? Create an account'}</Text>
               </Pressable>
             </>
