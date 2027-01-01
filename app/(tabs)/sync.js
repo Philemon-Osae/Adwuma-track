@@ -10,14 +10,15 @@ import { getLocalExpenses } from '../../utils/expenses';
 import { getLocalDebtPayments } from '../../utils/debts';
 import { getLocalSuppliers, getLocalSupplierPayments } from '../../utils/suppliers';
 import { getLocalPurchases } from '../../utils/purchases';
-import { getCloudWorkspace, syncLocalInventory, syncLocalCustomers, syncLocalSales, syncLocalExpenses, syncLocalDebtPayments, syncLocalSuppliers, restoreCloudWorkspace } from '../../utils/cloud';
+import { getLocalAuditLogs } from '../../utils/auditLog';
+import { getCloudWorkspace, syncLocalInventory, syncLocalCustomers, syncLocalSales, syncLocalExpenses, syncLocalDebtPayments, syncLocalSuppliers, syncLocalAuditLogs, restoreCloudWorkspace } from '../../utils/cloud';
 
 const GREEN = '#00A651';
 const DARK = '#0A4D2E';
 
 export default function SyncCenterScreen() {
   const router = useRouter();
-  const [summary, setSummary] = useState({ inventory: 0, sales: 0, customers: 0, expenses: 0, repayments: 0, suppliers: 0, total: 0 });
+  const [summary, setSummary] = useState({ inventory: 0, sales: 0, customers: 0, expenses: 0, repayments: 0, suppliers: 0, audit: 0, total: 0 });
   const [businessName, setBusinessName] = useState('');
   const [cloudReady, setCloudReady] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -29,9 +30,9 @@ export default function SyncCenterScreen() {
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      const [products, movements, sales, customers, expenses, repayments, suppliers, purchases, supplierPayments] = await Promise.all([
+      const [products, movements, sales, customers, expenses, repayments, suppliers, purchases, supplierPayments, audit] = await Promise.all([
         getLocalProducts(), getLocalStockMovements(), getLocalSales(),
-        getLocalCustomers(), getLocalExpenses(), getLocalDebtPayments(), getLocalSuppliers(), getLocalPurchases(), getLocalSupplierPayments()
+        getLocalCustomers(), getLocalExpenses(), getLocalDebtPayments(), getLocalSuppliers(), getLocalPurchases(), getLocalSupplierPayments(), getLocalAuditLogs()
       ]);
       const counts = {
         inventory: products.filter(item => !item.cloudId || !item.cloudBusinessId).length +
@@ -41,6 +42,7 @@ export default function SyncCenterScreen() {
         expenses: expenses.filter(item => !item.cloudSynced).length,
         repayments: repayments.filter(item => !item.cloudSynced).length,
         suppliers: suppliers.filter(item => !item.cloudSynced).length + purchases.filter(item => item.supplierId && !item.cloudSynced).length + supplierPayments.filter(item => !item.cloudSynced).length,
+        audit: audit.filter(item => !item.cloudSynced).length,
       };
       setSummary({ ...counts, total: Object.values(counts).reduce((sum, count) => sum + count, 0) });
       try {
@@ -69,6 +71,7 @@ export default function SyncCenterScreen() {
       ['Sales & payments', syncLocalSales],
       ['Expenses', syncLocalExpenses],
       ['Debtor repayments', syncLocalDebtPayments],
+      ['Business activity log', syncLocalAuditLogs],
     ];
     const completed = [];
     try {
@@ -124,6 +127,7 @@ export default function SyncCenterScreen() {
     { key: 'expenses', label: 'Expenses', detail: 'Business expense records', icon: 'wallet-outline', route: '/(tabs)/expenses' },
     { key: 'repayments', label: 'Debtor repayments', detail: 'Allocates repayments to outstanding credit sales', icon: 'cash-outline', route: '/(tabs)/debtors' },
     { key: 'suppliers', label: 'Suppliers & payables', detail: 'Supplier directory, stock purchases and supplier payments', icon: 'business-outline', route: '/(tabs)/suppliers' },
+    { key: 'audit', label: 'Business activity log', detail: 'Who recorded sales, stock changes and payments', icon: 'time-outline', route: '/(tabs)/activity' },
   ];
 
   return <ScrollView style={styles.page} contentContainerStyle={styles.content}>
@@ -144,7 +148,7 @@ export default function SyncCenterScreen() {
     </View>
 
     <View style={styles.totalCard}>
-      <View><Text style={styles.totalLabel}>PENDING CLOUD RECORDS</Text><Text style={styles.totalValue}>{loading ? '—' : summary.total}</Text><Text style={styles.totalNote}>Across all six sync categories</Text></View>
+      <View><Text style={styles.totalLabel}>PENDING CLOUD RECORDS</Text><Text style={styles.totalValue}>{loading ? '—' : summary.total}</Text><Text style={styles.totalNote}>Across all seven sync categories</Text></View>
       <Ionicons name="cloud-upload-outline" size={34} color="#C4E8D1" />
     </View>
 
@@ -166,7 +170,7 @@ export default function SyncCenterScreen() {
     </Pressable>
     {(syncing || restoring) && <View style={styles.progress}><Ionicons name="time-outline" size={15} color={GREEN} /><Text style={styles.progressText}>Current stage: {stage}</Text></View>}
     {lastResult && <View style={styles.result}><Ionicons name={lastResult.success ? 'checkmark-circle' : 'alert-circle'} size={18} color={lastResult.success ? GREEN : '#A36B13'} /><View style={{ flex: 1 }}><Text style={styles.resultTitle}>{lastResult.action === 'restore' ? (lastResult.success ? 'Cloud restore completed' : 'Restore paused safely') : (lastResult.success ? 'All stages completed' : 'Sync paused safely')}</Text><Text style={styles.resultText}>{lastResult.completed.length} stage(s) completed. You can retry; completed records use sync identifiers to prevent duplicate uploads.</Text></View></View>}
-    <View style={styles.notice}><Ionicons name="information-circle-outline" size={17} color="#8A6518" /><Text style={styles.noticeText}>Automatic retry runs when internet returns and when you reopen the app, provided you are signed in and have an active cloud business. Sync Center can also run it manually. It runs inventory, suppliers, customers, sales, expenses and repayments in dependency order. If a stage fails, later stages are skipped and pending records are retried later. Automatic retry requires the app to be running or reopened; it is not a guaranteed background job while the app is closed. Keep the app installed and do not clear its data until a verified backup exists.</Text></View>
+    <View style={styles.notice}><Ionicons name="information-circle-outline" size={17} color="#8A6518" /><Text style={styles.noticeText}>Automatic retry runs when internet returns and when you reopen the app, provided you are signed in and have an active cloud business. Sync Center can also run it manually. It runs inventory, suppliers, customers, sales, expenses, repayments and activity log in dependency order. If a stage fails, later stages are skipped and pending records are retried later. Automatic retry requires the app to be running or reopened; it is not a guaranteed background job while the app is closed. Keep the app installed and do not clear its data until a verified backup exists.</Text></View>
   </ScrollView>;
 }
 
