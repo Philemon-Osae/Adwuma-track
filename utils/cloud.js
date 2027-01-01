@@ -170,7 +170,7 @@ export async function syncLocalInventory() {
     await AsyncStorage.setItem(MOVEMENTS_KEY, JSON.stringify(marked));
     if (!error) movementCount += 1;
   }
-  return { productCount, movementCount, totalProducts: products.length, totalMovements: ordered.length, businessName: workspace.business.name };
+  return { productCount, movementCount, totalProducts: products.length, totalMovements: ordered.filter(item => item.type !== 'sale').length, businessName: workspace.business.name };
 }
 
 
