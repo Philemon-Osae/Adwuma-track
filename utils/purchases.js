@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { INVENTORY_KEY } from './inventory';
 import { MOVEMENTS_KEY } from './stockMovements';
+import { refreshLowStockReminder } from './lowStockNotifications';
 
 const PURCHASES_KEY = '@adwuma_track_purchases_v1';
 
@@ -63,6 +64,7 @@ export async function recordLocalPurchase({ productId, quantity, unitCost, suppl
     ]);
     throw error;
   }
+  await refreshLowStockReminder().catch(() => {});
   return { products: updatedProducts, purchases: [purchase, ...purchases], movements: [movement, ...movements], purchase };
 }
 
