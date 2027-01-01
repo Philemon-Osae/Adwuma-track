@@ -41,6 +41,8 @@ export default function TransactionsScreen() {
   const [returnQuantity, setReturnQuantity] = useState('1');
   const [returnReason, setReturnReason] = useState('');
   const [returning, setReturning] = useState(false);
+  const [transactionQuery, setTransactionQuery] = useState('');
+  const [transactionFilter, setTransactionFilter] = useState('All');
 
   const loadData = useCallback(async () => {
     const [savedSales, savedProducts, savedCustomers, profile] = await Promise.all([getLocalSales(), getLocalProducts(), getLocalCustomers(), getBusinessProfile()]);
@@ -119,6 +121,12 @@ export default function TransactionsScreen() {
   };
 
   const recordedTotal = sales.reduce((sum, sale) => sum + Number(sale.total ?? sale.amount ?? 0) - (sale.returns || []).reduce((returned, item) => returned + Number(item.refundAmount || 0), 0), 0);
+  const filteredSales = sales.filter(sale => {
+    const matchesMethod = transactionFilter === 'All' || sale.paymentMethod === transactionFilter;
+    const query = transactionQuery.trim().toLowerCase();
+    const searchable = [sale.paymentMethod, sale.customerName, sale.note, ...(sale.items || []).map(item => item.productName)].join(' ').toLowerCase();
+    return matchesMethod && (!query || searchable.includes(query));
+  });
 
   const openReturn = sale => { setReturnSale(sale); setReturnLineIndex(0); setReturnQuantity('1'); setReturnReason(''); };
 
@@ -240,8 +248,12 @@ export default function TransactionsScreen() {
           <Text style={styles.offlineHint}><Ionicons name="cloud-offline-outline" size={13} color={DARK} /> Sales are saved locally first. Sync when you are online.</Text>
         </View>
 
-        <Text style={[styles.cardTitle, { marginTop: 24, marginBottom: 12 }]}>Recent transactions</Text>
-        {sales.length === 0 ? <View style={styles.empty}><Ionicons name="file-tray-outline" size={28} color="#8AA194" /><Text style={styles.emptyTitle}>No sales recorded yet</Text><Text style={styles.emptyText}>Your saved sales will appear here.</Text></View> : sales.map(sale => <View key={sale.id} style={styles.saleRow}>
+        <View style={styles.transactionHeading}><View><Text style={[styles.cardTitle, { marginTop: 24 }]}>Recent transactions</Text><Text style={styles.transactionCount}>{filteredSales.length} of {sales.length} records</Text></View></View>
+        {sales.length > 0 && <>
+          <View style={styles.searchWrap}><Ionicons name="search-outline" size={18} color="#849188" /><TextInput value={transactionQuery} onChangeText={setTransactionQuery} placeholder="Search customer, product or note" placeholderTextColor="#9AA69E" style={styles.searchInput} /><Pressable accessibilityRole="button" accessibilityLabel="Clear transaction search" onPress={() => setTransactionQuery('')}><Ionicons name="close-circle" size={17} color="#9AA69E" /></Pressable></View>
+          <View style={styles.filterRow}>{['All', ...METHODS].map(item => <Pressable key={item} onPress={() => setTransactionFilter(item)} style={[styles.filterChip, transactionFilter === item && styles.filterChipActive]}><Text style={[styles.filterText, transactionFilter === item && styles.filterTextActive]}>{item}</Text></Pressable>)}</View>
+        </>}
+        {sales.length === 0 ? <View style={styles.empty}><Ionicons name="file-tray-outline" size={28} color="#8AA194" /><Text style={styles.emptyTitle}>No sales recorded yet</Text><Text style={styles.emptyText}>Your saved sales will appear here.</Text></View> : filteredSales.length === 0 ? <View style={styles.empty}><Ionicons name="search-outline" size={25} color="#8AA194" /><Text style={styles.emptyTitle}>No matching transactions</Text><Text style={styles.emptyText}>Try another search or payment filter.</Text><Pressable onPress={() => { setTransactionQuery(''); setTransactionFilter('All'); }} style={styles.clearFilters}><Text style={styles.clearFiltersText}>Clear filters</Text></Pressable></View> : filteredSales.map(sale => <View key={sale.id} style={styles.saleRow}>
           <View style={styles.saleIcon}><Ionicons name={sale.paymentMethod === 'Credit' ? 'time-outline' : sale.paymentMethod === 'MoMo' ? 'phone-portrait-outline' : 'cash-outline'} size={19} color={GREEN} /></View>
           <View style={styles.saleInfo}><Text style={styles.saleMethod}>{sale.paymentMethod}{sale.customerName ? ' · ' + sale.customerName : ''}</Text><Text style={styles.saleDate}>{new Date(sale.createdAt).toLocaleString()}</Text><Text style={styles.pending}>{sale.items?.length || 0} product lines · {sale.cloudSynced ? 'Synced to cloud' : 'Pending cloud sync'}</Text>
             <View style={styles.receiptActions}>
@@ -275,5 +287,6 @@ const styles = StyleSheet.create({
   methods: { flexDirection: 'row', gap: 8 }, method: { flex: 1, borderWidth: 1, borderColor: '#DCE8DF', borderRadius: 11, paddingVertical: 12, alignItems: 'center' }, methodActive: { backgroundColor: '#E8F5E9', borderColor: GREEN }, methodText: { color: '#66746B', fontWeight: '700', fontSize: 12 }, methodTextActive: { color: DARK },
   saveButton: { backgroundColor: GREEN, borderRadius: 12, padding: 15, marginTop: 20, flexDirection: 'row', gap: 8, justifyContent: 'center', alignItems: 'center' }, saveText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' }, disabled: { opacity: 0.5 }, offlineHint: { color: '#63766A', fontSize: 10, textAlign: 'center', marginTop: 12 },
   empty: { backgroundColor: '#FFFFFF', borderRadius: 15, padding: 24, alignItems: 'center', borderWidth: 1, borderColor: '#E6EEE8' }, emptyTitle: { color: DARK, fontSize: 14, fontWeight: '800', marginTop: 10 }, emptyText: { color: '#849188', fontSize: 11, marginTop: 5 },
+  transactionHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 10 }, transactionCount: { color: '#849188', fontSize: 10, marginTop: 4 }, searchWrap: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E1EAE3', borderRadius: 12, paddingHorizontal: 12, marginBottom: 10 }, searchInput: { flex: 1, minHeight: 44, color: DARK, fontSize: 12 }, filterRow: { flexDirection: 'row', gap: 7, marginBottom: 12 }, filterChip: { paddingHorizontal: 13, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: '#DCE8DF', backgroundColor: '#FFFFFF' }, filterChipActive: { backgroundColor: '#E8F5E9', borderColor: GREEN }, filterText: { color: '#68766E', fontSize: 10, fontWeight: '700' }, filterTextActive: { color: DARK }, clearFilters: { marginTop: 12, padding: 9 }, clearFiltersText: { color: GREEN, fontSize: 11, fontWeight: '800' },
   saleRow: { backgroundColor: '#FFFFFF', borderRadius: 14, padding: 13, marginBottom: 9, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#E6EEE8' }, saleIcon: { width: 39, height: 39, borderRadius: 12, backgroundColor: '#E8F5E9', alignItems: 'center', justifyContent: 'center', marginRight: 10 }, modalShade: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' }, returnModal: { backgroundColor: '#FFFFFF', borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: '88%', width: '100%' }, returnModalContent: { padding: 20 }, returnHint: { color: '#718078', fontSize: 10, marginTop: 5, lineHeight: 15 }, returnChoice: { flexDirection: 'row', alignItems: 'center', padding: 11, borderWidth: 1, borderColor: '#DCE8DF', borderRadius: 10, marginTop: 8 }, returnChoiceActive: { borderColor: GREEN, backgroundColor: '#E8F5E9' }, returnChoiceDisabled: { opacity: 0.4 }, returnChoiceName: { color: DARK, fontSize: 12, fontWeight: '800' }, returnActions: { flexDirection: 'row', gap: 9, marginTop: 17 }, cancelReturn: { flex: 1, padding: 13, borderRadius: 10, backgroundColor: '#EDF2EE', alignItems: 'center' }, cancelReturnText: { color: DARK, fontWeight: '800', fontSize: 12 }, confirmReturn: { flex: 1, padding: 13, borderRadius: 10, backgroundColor: GREEN, alignItems: 'center' }, confirmReturnText: { color: '#FFFFFF', fontWeight: '800', fontSize: 12 }, returnFoot: { color: '#9A762B', fontSize: 9, marginTop: 12, lineHeight: 14 }, saleInfo: { flex: 1 }, receiptActions: { flexDirection: 'row', gap: 7, marginTop: 7, flexWrap: 'wrap' }, receiptButton: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#E8F5E9', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 6 }, receiptButtonText: { color: DARK, fontSize: 9, fontWeight: '800' }, saleMethod: { color: DARK, fontSize: 12, fontWeight: '800' }, saleDate: { color: '#849188', fontSize: 10, marginTop: 3 }, pending: { color: '#A07820', fontSize: 9, marginTop: 3 }, saleAmount: { color: DARK, fontSize: 13, fontWeight: '800', marginLeft: 6 }
 });
