@@ -189,7 +189,7 @@ export async function syncLocalCustomers() {
   let syncedCount = 0;
   let matchedCount = 0;
 
-  const normalizePhone = value => String(value || '').replace(/\\D/g, '');
+  const normalizePhone = value => String(value || '').replace(/\D/g, '');
   for (const local of pending) {
     if (local.cloudId && local.cloudBusinessId !== workspace.business.id) {
       throw new Error('A customer is linked to another cloud business. Switch back to its original business before syncing.');
