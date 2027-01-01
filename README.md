@@ -151,3 +151,8 @@ The dashboard's **Team management** screen lists current business members by pro
 Supabase validates invitations and membership changes in authenticated database functions, not only in the screen. Team profiles expose only full name and avatar to active members of the same business. The existing database policies continue to separate roles: staff can record sales and approved day-to-day entries; managers can manage products, stock movements, suppliers and branches; admins can manage team membership and business settings; the owner retains full control. Admins cannot promote themselves or other users to owner/admin, and only the owner can manage another admin. SQL setup is in `supabase/team_management_schema.sql`.
 
 Members can update their own display name from Team management. The Activity Log now resolves recorded actor IDs to profile names where the member profile is available. This is a team-access foundation; it does not yet provide per-action custom permission toggles or automated SMS delivery for invitations.
+
+
+### In-app system health checks
+
+The hidden route `/(tabs)/health` is available from the dashboard's **System health** shortcut. It runs read-only checks for internet reachability, Supabase environment configuration, signed-in session, cloud business availability, active branch, business membership, local data access and likely pending sync records. It does not write test records or change business data. A passing check is not proof of SMS delivery, payment processing, background sync or multi-device concurrency; those still need device-based acceptance tests. The implementation is in `utils/healthCheck.js` and `app/(tabs)/health.js`.
