@@ -161,7 +161,7 @@ export default function InventoryScreen() {
 
   return (
     <KeyboardAvoidingView style={styles.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         <BarcodeScannerModal visible={scannerVisible} onClose={() => setScannerVisible(false)} onScanned={value => { setBarcode(value); setScannerVisible(false); }} title="Scan product barcode" />
         <View style={styles.header}>
           <View>
