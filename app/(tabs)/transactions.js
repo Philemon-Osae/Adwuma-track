@@ -2,6 +2,10 @@ import { useCallback, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
+import { getBusinessProfile } from '../../utils/business';
+import { buildReceiptHtml } from '../../utils/receipt';
 import { getLocalSales, recordSaleWithStock } from '../../utils/sales';
 import { getLocalProducts } from '../../utils/inventory';
 import { getLocalCustomers } from '../../utils/customers';
@@ -30,9 +34,12 @@ export default function TransactionsScreen() {
   const [saving, setSaving] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [scannerVisible, setScannerVisible] = useState(false);
+  const [businessProfile, setBusinessProfile] = useState(null);
+  const [receiptBusyId, setReceiptBusyId] = useState(null);
 
   const loadData = useCallback(async () => {
-    const [savedSales, savedProducts, savedCustomers] = await Promise.all([getLocalSales(), getLocalProducts(), getLocalCustomers()]);
+    const [savedSales, savedProducts, savedCustomers, profile] = await Promise.all([getLocalSales(), getLocalProducts(), getLocalCustomers(), getBusinessProfile()]);
+    setBusinessProfile(profile);
     setSales(savedSales);
     setProducts(savedProducts);
     setCustomers(savedCustomers);
@@ -108,6 +115,20 @@ export default function TransactionsScreen() {
 
   const recordedTotal = sales.reduce((sum, sale) => sum + Number(sale.total ?? sale.amount ?? 0), 0);
 
+  const handleReceipt = async (sale, action) => {
+    setReceiptBusyId(String(sale.id));
+    try {
+      const html = buildReceiptHtml(sale, businessProfile || {});
+      if (action === 'print') await Print.printAsync({ html });
+      else {
+        const file = await Print.printToFileAsync({ html });
+        if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing is not available on this device. You can use Print instead.');
+        await Sharing.shareAsync(file.uri, { mimeType: 'application/pdf', dialogTitle: 'Share Adwuma Track receipt', UTI: 'com.adobe.pdf' });
+      }
+    } catch (error) { Alert.alert('Receipt not ready', error.message || 'Please try again.'); }
+    finally { setReceiptBusyId(null); }
+  };
+
   const syncSales = async () => {
     setSyncing(true);
     try {
@@ -179,7 +200,12 @@ export default function TransactionsScreen() {
         <Text style={[styles.cardTitle, { marginTop: 24, marginBottom: 12 }]}>Recent transactions</Text>
         {sales.length === 0 ? <View style={styles.empty}><Ionicons name="file-tray-outline" size={28} color="#8AA194" /><Text style={styles.emptyTitle}>No sales recorded yet</Text><Text style={styles.emptyText}>Your saved sales will appear here.</Text></View> : sales.map(sale => <View key={sale.id} style={styles.saleRow}>
           <View style={styles.saleIcon}><Ionicons name={sale.paymentMethod === 'Credit' ? 'time-outline' : sale.paymentMethod === 'MoMo' ? 'phone-portrait-outline' : 'cash-outline'} size={19} color={GREEN} /></View>
-          <View style={styles.saleInfo}><Text style={styles.saleMethod}>{sale.paymentMethod}{sale.customerName ? ' · ' + sale.customerName : ''}</Text><Text style={styles.saleDate}>{new Date(sale.createdAt).toLocaleString()}</Text><Text style={styles.pending}>{sale.items?.length || 0} product lines · {sale.cloudSynced ? 'Synced to cloud' : 'Pending cloud sync'}</Text></View>
+          <View style={styles.saleInfo}><Text style={styles.saleMethod}>{sale.paymentMethod}{sale.customerName ? ' · ' + sale.customerName : ''}</Text><Text style={styles.saleDate}>{new Date(sale.createdAt).toLocaleString()}</Text><Text style={styles.pending}>{sale.items?.length || 0} product lines · {sale.cloudSynced ? 'Synced to cloud' : 'Pending cloud sync'}</Text>
+            <View style={styles.receiptActions}>
+              <Pressable disabled={receiptBusyId === String(sale.id)} onPress={() => handleReceipt(sale, 'share')} style={styles.receiptButton}><Ionicons name="share-outline" size={13} color={DARK} /><Text style={styles.receiptButtonText}>{receiptBusyId === String(sale.id) ? 'Preparing…' : 'Share PDF'}</Text></Pressable>
+              <Pressable disabled={receiptBusyId === String(sale.id)} onPress={() => handleReceipt(sale, 'print')} style={styles.receiptButton}><Ionicons name="print-outline" size={13} color={DARK} /><Text style={styles.receiptButtonText}>Print</Text></Pressable>
+            </View>
+          </View>
           <Text style={styles.saleAmount}>GH₵ {money(sale.total ?? sale.amount)}</Text>
         </View>)}
       </ScrollView>
@@ -205,5 +231,5 @@ const styles = StyleSheet.create({
   methods: { flexDirection: 'row', gap: 8 }, method: { flex: 1, borderWidth: 1, borderColor: '#DCE8DF', borderRadius: 11, paddingVertical: 12, alignItems: 'center' }, methodActive: { backgroundColor: '#E8F5E9', borderColor: GREEN }, methodText: { color: '#66746B', fontWeight: '700', fontSize: 12 }, methodTextActive: { color: DARK },
   saveButton: { backgroundColor: GREEN, borderRadius: 12, padding: 15, marginTop: 20, flexDirection: 'row', gap: 8, justifyContent: 'center', alignItems: 'center' }, saveText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' }, disabled: { opacity: 0.5 }, offlineHint: { color: '#63766A', fontSize: 10, textAlign: 'center', marginTop: 12 },
   empty: { backgroundColor: '#FFFFFF', borderRadius: 15, padding: 24, alignItems: 'center', borderWidth: 1, borderColor: '#E6EEE8' }, emptyTitle: { color: DARK, fontSize: 14, fontWeight: '800', marginTop: 10 }, emptyText: { color: '#849188', fontSize: 11, marginTop: 5 },
-  saleRow: { backgroundColor: '#FFFFFF', borderRadius: 14, padding: 13, marginBottom: 9, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#E6EEE8' }, saleIcon: { width: 39, height: 39, borderRadius: 12, backgroundColor: '#E8F5E9', alignItems: 'center', justifyContent: 'center', marginRight: 10 }, saleInfo: { flex: 1 }, saleMethod: { color: DARK, fontSize: 12, fontWeight: '800' }, saleDate: { color: '#849188', fontSize: 10, marginTop: 3 }, pending: { color: '#A07820', fontSize: 9, marginTop: 3 }, saleAmount: { color: DARK, fontSize: 13, fontWeight: '800', marginLeft: 6 }
+  saleRow: { backgroundColor: '#FFFFFF', borderRadius: 14, padding: 13, marginBottom: 9, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#E6EEE8' }, saleIcon: { width: 39, height: 39, borderRadius: 12, backgroundColor: '#E8F5E9', alignItems: 'center', justifyContent: 'center', marginRight: 10 }, saleInfo: { flex: 1 }, receiptActions: { flexDirection: 'row', gap: 7, marginTop: 7, flexWrap: 'wrap' }, receiptButton: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#E8F5E9', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 6 }, receiptButtonText: { color: DARK, fontSize: 9, fontWeight: '800' }, saleMethod: { color: DARK, fontSize: 12, fontWeight: '800' }, saleDate: { color: '#849188', fontSize: 10, marginTop: 3 }, pending: { color: '#A07820', fontSize: 9, marginTop: 3 }, saleAmount: { color: DARK, fontSize: 13, fontWeight: '800', marginLeft: 6 }
 });
