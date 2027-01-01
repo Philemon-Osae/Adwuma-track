@@ -4,6 +4,7 @@ import { getLocalProducts } from './inventory';
 import { getLocalStockMovements, MOVEMENTS_KEY } from './stockMovements';
 import { getBranchStockQuantity, setBranchStockQuantities } from './branchStock';
 import { refreshLowStockReminder } from './lowStockNotifications';
+import { appendAuditEvent } from './auditLog';
 
 export async function recordLocalBranchTransfer({ productId, quantity, destinationBranchId, destinationBranchName = '', note = '' }) {
   const qty = Number(quantity);
@@ -39,6 +40,7 @@ export async function recordLocalBranchTransfer({ productId, quantity, destinati
     ]);
     throw error;
   }
+  await appendAuditEvent({ action: 'branch_transfer', entityType: 'stock_transfer', entityId: transferId, summary: 'Transferred ' + qty + ' ' + (product.unit || 'units') + ' of ' + product.name + ' to ' + (destinationBranchName || 'another branch'), metadata: { quantity: qty, productId, sourceBranchId: context.branchId, destinationBranchId } , occurredAt: now });
   await refreshLowStockReminder().catch(() => {});
   return { transferId, outgoing, incoming, sourceQuantity: sourceAfter, destinationQuantity: destinationAfter };
 }
