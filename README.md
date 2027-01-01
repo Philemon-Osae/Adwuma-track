@@ -40,7 +40,7 @@ Ghana Cedi (GH₵)
 
 ## Development Status
 
-Frontend foundation and local business modules are in place. Phone authentication, cloud business linking, manual inventory backup, sales sync and debtor repayment sync workflows are implemented; live device verification is still pending.
+Frontend foundation and local business modules are in place. Phone authentication, cloud business linking, manual inventory backup, sales sync, debtor repayment sync and expense sync workflows are implemented; live device verification is still pending.
 
 ## Project Goal
 
@@ -60,4 +60,4 @@ Phone sign-up uses SMS verification. Phone sign-in uses the phone number and pas
 
 The app keeps working with local AsyncStorage data. To enable inventory backup, sign in, save your shop details under Profile, connect the business to Supabase, then open Stock and tap **Sync inventory to cloud** while online. To upload transactions, open Sales and tap **Sync sales to cloud**. Products and stock movements are uploaded to the active business and main branch. Stock balances are updated by the database movement trigger; the app does not upload a separate stock quantity.
 
-Sales now have a manual cloud sync workflow. It uploads draft sales, item lines and cash/MoMo payments, then completes the sale so Supabase records the stock deduction. Credit sales are linked to a cloud customer and remain outstanding. Sale sync uses idempotency keys so retries can resume safely. Debtor repayments now have a manual cloud sync workflow. Repayments are allocated to the customer's oldest outstanding completed sales, and each allocation uses a persisted idempotency key so interrupted retries do not double-record the payment. Expenses and the full customer directory are not yet fully synchronized. Inventory, sales and repayment sync are manual actions, not a complete offline queue or automatic background sync. Do not uninstall the app or clear its data as a substitute for a verified backup.
+Sales now have a manual cloud sync workflow. It uploads draft sales, item lines and cash/MoMo payments, then completes the sale so Supabase records the stock deduction. Credit sales are linked to a cloud customer and remain outstanding. Sale sync uses idempotency keys so retries can resume safely. Debtor repayments now have a manual cloud sync workflow. Repayments are allocated to the customer's oldest outstanding completed sales, and each allocation uses a persisted idempotency key so interrupted retries do not double-record the payment. The full customer directory is not yet fully synchronized. Expenses use a dedicated business-scoped table with member-only row-level security and retry-safe idempotency keys. Inventory, sales, repayment and expense sync are manual actions, not a complete offline queue or automatic background sync. Do not uninstall the app or clear its data as a substitute for a verified backup.
