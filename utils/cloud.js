@@ -5,6 +5,7 @@ import { getLocalStockMovements, MOVEMENTS_KEY } from './stockMovements';
 import { getLocalSales, SALES_KEY } from './sales';
 import { getLocalCustomers } from './customers';
 import { getLocalDebtPayments, updateLocalDebtPayment } from './debts';
+import { getLocalExpenses, updateLocalExpense } from './expenses';
 
 export const ACTIVE_BUSINESS_KEY = '@adwuma_track_active_business_v1';
 
@@ -525,6 +526,88 @@ export async function syncLocalDebtPayments() {
   return {
     syncedCount,
     skippedCount,
+    totalPending: pending.length,
+    businessName: workspace.business.name,
+  };
+}
+
+
+export async function syncLocalExpenses() {
+  const client = requireSupabase();
+  const user = await getSignedInUser();
+  if (!user) throw new Error('Sign in before syncing expenses.');
+  const workspace = await getCloudWorkspace();
+  if (!workspace.business || !workspace.branch) {
+    throw new Error('Create a cloud business first. Its main branch must be available before expenses can sync.');
+  }
+
+  const expenses = await getLocalExpenses();
+  const pending = expenses.filter(item => !item.cloudSynced);
+  let syncedCount = 0;
+  let alreadySyncedCount = 0;
+
+  for (const original of pending) {
+    if (original.cloudBusinessId && original.cloudBusinessId !== workspace.business.id) {
+      throw new Error('An expense is linked to another cloud business. Switch back to its original business before syncing.');
+    }
+
+    let key = original.cloudIdempotencyKey;
+    if (!key) {
+      key = makeUuid();
+      await updateLocalExpense(original.id, {
+        cloudIdempotencyKey: key,
+        cloudBusinessId: workspace.business.id,
+        syncStatus: 'pending',
+      });
+    }
+
+    const { data: existing, error: lookupError } = await client.from('expenses')
+      .select('id')
+      .eq('business_id', workspace.business.id)
+      .eq('idempotency_key', key)
+      .maybeSingle();
+    if (lookupError) throw lookupError;
+
+    if (!existing) {
+      const payload = {
+        business_id: workspace.business.id,
+        branch_id: workspace.branch.id,
+        description: String(original.description || '').trim(),
+        category: String(original.category || 'Other').trim() || 'Other',
+        amount: Number(original.amount),
+        payment_method: original.paymentMethod === 'MoMo' ? 'momo' : 'cash',
+        note: original.note || null,
+        created_by: user.id,
+        idempotency_key: key,
+        occurred_at: original.createdAt || new Date().toISOString(),
+      };
+      const { error: insertError } = await client.from('expenses').insert(payload);
+      if (insertError && insertError.code !== '23505') throw insertError;
+      if (insertError?.code === '23505') {
+        const { data: verified, error: verifyError } = await client.from('expenses')
+          .select('id')
+          .eq('business_id', workspace.business.id)
+          .eq('idempotency_key', key)
+          .maybeSingle();
+        if (verifyError) throw verifyError;
+        if (!verified) throw insertError;
+      }
+    } else {
+      alreadySyncedCount += 1;
+    }
+
+    await updateLocalExpense(original.id, {
+      cloudSynced: true,
+      cloudBusinessId: workspace.business.id,
+      cloudIdempotencyKey: key,
+      syncStatus: 'synced',
+    });
+    syncedCount += 1;
+  }
+
+  return {
+    syncedCount,
+    alreadySyncedCount,
     totalPending: pending.length,
     businessName: workspace.business.name,
   };
