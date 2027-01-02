@@ -37,7 +37,9 @@ export default function SyncCenterScreen() {
       const counts = {
         inventory: products.filter(item => !item.cloudId || !item.cloudBusinessId).length +
           movements.filter(item => item.type !== 'sale' && !item.cloudSynced).length,
-        sales: sales.filter(item => !item.cloudSynced).length,
+        sales: sales.filter(item => !item.cloudSynced).length +
+          sales.filter(item => item.cloudSynced).reduce((sum, sale) =>
+            sum + (sale.returns || []).filter(record => !record.cloudSynced).length, 0),
         customers: customers.filter(item => !item.cloudSynced || item.syncStatus === 'pending').length,
         expenses: expenses.filter(item => !item.cloudSynced).length,
         repayments: repayments.filter(item => !item.cloudSynced).length,
@@ -122,7 +124,7 @@ export default function SyncCenterScreen() {
 
   const rows = [
     { key: 'inventory', label: 'Inventory & stock', detail: 'Products and non-sale stock movements', icon: 'cube-outline', route: '/(tabs)/inventory' },
-    { key: 'sales', label: 'Sales & payments', detail: 'Sales, line items and Cash / MoMo payments', icon: 'receipt-outline', route: '/(tabs)/transactions' },
+    { key: 'sales', label: 'Sales, payments & returns', detail: 'Sales, Cash / MoMo payments and item-level returns', icon: 'receipt-outline', route: '/(tabs)/transactions' },
     { key: 'customers', label: 'Customer directory', detail: 'Names, phone numbers and notes', icon: 'people-outline', route: '/(tabs)/customers' },
     { key: 'expenses', label: 'Expenses', detail: 'Business expense records', icon: 'wallet-outline', route: '/(tabs)/expenses' },
     { key: 'repayments', label: 'Debtor repayments', detail: 'Allocates repayments to outstanding credit sales', icon: 'cash-outline', route: '/(tabs)/debtors' },
@@ -170,7 +172,7 @@ export default function SyncCenterScreen() {
     </Pressable>
     {(syncing || restoring) && <View style={styles.progress}><Ionicons name="time-outline" size={15} color={GREEN} /><Text style={styles.progressText}>Current stage: {stage}</Text></View>}
     {lastResult && <View style={styles.result}><Ionicons name={lastResult.success ? 'checkmark-circle' : 'alert-circle'} size={18} color={lastResult.success ? GREEN : '#A36B13'} /><View style={{ flex: 1 }}><Text style={styles.resultTitle}>{lastResult.action === 'restore' ? (lastResult.success ? 'Cloud restore completed' : 'Restore paused safely') : (lastResult.success ? 'All stages completed' : 'Sync paused safely')}</Text><Text style={styles.resultText}>{lastResult.error ? lastResult.error + ' ' : ''}{lastResult.completed.length} stage(s) completed. You can retry; completed records use sync identifiers to prevent duplicate uploads.</Text></View></View>}
-    <View style={styles.notice}><Ionicons name="information-circle-outline" size={17} color="#8A6518" /><Text style={styles.noticeText}>Automatic retry runs when internet returns and when you reopen the app, provided you are signed in and have an active cloud business. Sync Center can also run it manually. It runs inventory, suppliers, customers, sales, expenses, repayments and activity log in dependency order. If a stage fails, later stages are skipped and pending records are retried later. Automatic retry requires the app to be running or reopened; it is not a guaranteed background job while the app is closed. Keep the app installed and do not clear its data until a verified backup exists.</Text></View>
+    <View style={styles.notice}><Ionicons name="information-circle-outline" size={17} color="#8A6518" /><Text style={styles.noticeText}>Automatic retry runs when internet returns and when you reopen the app, provided you are signed in and have an active cloud business. Sync Center can also run it manually. It runs inventory, suppliers, customers, sales and item returns, expenses, repayments and activity log in dependency order. If a stage fails, later stages are skipped and pending records are retried later. Automatic retry requires the app to be running or reopened; it is not a guaranteed background job while the app is closed. Keep the app installed and do not clear its data until a verified backup exists.</Text></View>
   </ScrollView>;
 }
 
