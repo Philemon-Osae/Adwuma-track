@@ -50,12 +50,26 @@ $function$;
 
 -- Durable cloud records for item-level sales returns.
 -- Safe to re-run. Return stock movements remain in stock_movements as the inventory ledger.
+do $
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.branches'::regclass
+      and conname = 'branches_business_id_id_unique'
+  ) then
+    alter table public.branches
+      add constraint branches_business_id_id_unique unique (business_id, id);
+  end if;
+end
+$;
+
 create table if not exists public.sale_returns (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references public.businesses(id) on delete cascade,
   branch_id uuid not null references public.branches(id),
   sale_id uuid not null references public.sales(id) on delete cascade,
   sale_item_id uuid not null references public.sale_items(id) on delete restrict,
+  line_index integer not null check (line_index >= 0),
   product_id uuid not null references public.products(id) on delete restrict,
   quantity numeric(14,3) not null check (quantity > 0),
   unit_price numeric(14,2) not null check (unit_price >= 0),
