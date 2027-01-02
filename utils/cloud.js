@@ -1570,7 +1570,7 @@ export async function restoreCloudWorkspace() {
   // the cloud ledger, and these rows are marked synced to prevent a second stock deduction.
   const movementRows = movements.map(row => {
     const quantity = Number(row.quantity_in_base ?? row.quantity ?? 0);
-    const positive = ['purchase', 'opening_stock', 'adjustment_increase', 'sale_return'].includes(row.movement_type);
+    const positive = ['purchase', 'opening_stock', 'adjustment_increase', 'sale_return', 'transfer_in'].includes(row.movement_type);
     const localProductId = productIds.get(row.product_id) || null;
     const matchingLocalMovement = localMovements.find(item =>
       item.productId === localProductId &&
