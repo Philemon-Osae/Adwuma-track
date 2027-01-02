@@ -504,6 +504,7 @@ async function syncSaleReturns(saleInput, cloudSaleId, workspace, productIds, cl
         .eq('business_id', workspace.business.id).eq('idempotency_key', idempotencyKey).maybeSingle();
       if (verifyError) throw verifyError;
       if (!existing || existing.sale_id !== cloudSaleId || existing.sale_item_id !== saleItemId ||
+          Number(existing.line_index) !== lineIndex ||
           Math.abs(Number(existing.quantity) - Number(record.quantity)) > 0.001 ||
           Math.abs(Number(existing.refund_amount) - Number(record.refundAmount)) > 0.01) {
         throw new Error('A duplicate return key exists but does not match this return. The return was left pending for review.');
@@ -1468,6 +1469,29 @@ export async function restoreCloudWorkspace() {
     returnsBySale.set(record.sale_id, group);
   }
   const creditSaleIds = new Set(sales.filter(row => Boolean(row.customer_id) || Number(row.balance_due || 0) > 0.001 || row.payment_status === 'partial' || row.payment_status === 'unpaid').map(row => row.id));
+  const orderedItemsBySale = new Map();
+  for (const row of sales) {
+    const rows = [...(itemsBySale.get(row.id) || [])];
+    const returnedLineByItem = new Map((returnsBySale.get(row.id) || []).map(record =>
+      [record.sale_item_id, Number(record.line_index)]
+    ));
+    const ordered = new Array(rows.length);
+    const unplaced = [];
+    for (const item of rows) {
+      const storedIndex = Number.isInteger(item.line_index) ? item.line_index : returnedLineByItem.get(item.id);
+      if (Number.isInteger(storedIndex) && storedIndex >= 0 && storedIndex < ordered.length && !ordered[storedIndex]) {
+        ordered[storedIndex] = item;
+      } else {
+        unplaced.push(item);
+      }
+    }
+    let nextFree = 0;
+    for (const item of unplaced) {
+      while (nextFree < ordered.length && ordered[nextFree]) nextFree += 1;
+      if (nextFree < ordered.length) ordered[nextFree] = item;
+    }
+    orderedItemsBySale.set(row.id, ordered.filter(Boolean));
+  }
   const saleRows = sales.filter(row => row.status === 'completed').map(row => {
     const salePayments = paymentsBySale.get(row.id) || [];
     const isCredit = creditSaleIds.has(row.id);
@@ -1480,9 +1504,7 @@ export async function restoreCloudWorkspace() {
       customerId: customerIds.get(row.customer_id) || null,
       customerName: customers.find(item => item.id === row.customer_id)?.full_name || '',
       note: row.notes || '', createdAt: row.occurred_at || row.created_at,
-      items: [...(itemsBySale.get(row.id) || [])].sort((a, b) =>
-        Number(a.line_index ?? 0) - Number(b.line_index ?? 0)
-      ).map(item => ({
+      items: (orderedItemsBySale.get(row.id) || []).map(item => ({
         productId: productIds.get(item.product_id) || null,
         productName: products.find(p => p.id === item.product_id)?.name || 'Product',
         unit: item.unit_name || 'piece', quantity: Number(item.quantity),
