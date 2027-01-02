@@ -1508,6 +1508,13 @@ export async function restoreCloudWorkspace() {
       returnSyncStatus: 'synced',
     };
   });
+  const localReturnKeys = new Set(localSales.flatMap(sale =>
+    (sale.returns || []).flatMap(record => [record.cloudId, record.cloudIdempotencyKey].filter(Boolean).map(String))
+  ));
+  const saleReturnAddedCount = saleReturns.filter(record =>
+    !localReturnKeys.has(String(record.id)) && !localReturnKeys.has(String(record.idempotency_key))
+  ).length;
+  const saleReturnUpdatedCount = saleReturns.length - saleReturnAddedCount;
   const saleMerge = await mergeStorageRows(SALES_KEY, saleRows);
 
   const debtPaymentRows = [];
@@ -1567,6 +1574,7 @@ export async function restoreCloudWorkspace() {
       expenses: expenseMerge.added, purchases: purchaseMerge.added,
       supplierPayments: supplierPaymentMerge.added,
       debtorPayments: debtMerge.added, stockMovements: movementMerge.added,
+      saleReturns: saleReturnAddedCount,
     },
     refreshed: {
       products: productMerge.updated, customers: customerMerge.updated,
@@ -1574,6 +1582,7 @@ export async function restoreCloudWorkspace() {
       expenses: expenseMerge.updated, purchases: purchaseMerge.updated,
       supplierPayments: supplierPaymentMerge.updated,
       debtorPayments: debtMerge.updated, stockMovements: movementMerge.updated,
+      saleReturns: saleReturnUpdatedCount,
     },
     totalCloudRecords: products.length + movements.length + customers.length + sales.length +
       expenses.length + suppliers.length + purchases.length + supplierPayments.length + saleItems.length + payments.length + saleReturns.length,
