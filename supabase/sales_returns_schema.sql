@@ -50,7 +50,7 @@ $function$;
 
 -- Durable cloud records for item-level sales returns.
 -- Safe to re-run. Return stock movements remain in stock_movements as the inventory ledger.
-do $
+do $block$
 begin
   if not exists (
     select 1 from pg_constraint
@@ -61,7 +61,7 @@ begin
       add constraint branches_business_id_id_unique unique (business_id, id);
   end if;
 end
-$;
+$block$;
 
 create table if not exists public.sale_returns (
   id uuid primary key default gen_random_uuid(),
