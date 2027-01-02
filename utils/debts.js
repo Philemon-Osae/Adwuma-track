@@ -57,6 +57,38 @@ export async function recordDebtPayment(payment) {
   return updated;
 }
 
+
+export function getSaleSettlement(targetSale, sales = [], payments = []) {
+  const total = Number(targetSale?.total ?? targetSale?.amount ?? 0);
+  const returned = (targetSale?.returns || []).reduce((sum, item) => sum + Number(item.refundAmount || 0), 0);
+  const netTotal = Math.max(0, Number((total - returned).toFixed(2)));
+  if (targetSale?.paymentMethod !== 'Credit') {
+    return { amountPaid: total, balanceDue: 0, netTotal, returnedTotal: returned };
+  }
+
+  const key = targetSale.customerId || customerKey(targetSale.customerName);
+  const relatedSales = sales
+    .filter(item => item.paymentMethod === 'Credit' &&
+      (item.customerId || customerKey(item.customerName)) === key)
+    .sort((a, b) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime());
+  let remainingPayments = payments
+    .filter(item => (item.customerId || item.customerKey || customerKey(item.customerName)) === key)
+    .reduce((sum, item) => sum + Number(item.amount || 0), 0);
+
+  for (const sale of relatedSales) {
+    const saleTotal = Number(sale.total ?? sale.amount ?? 0);
+    const saleReturns = (sale.returns || []).reduce((sum, item) => sum + Number(item.refundAmount || 0), 0);
+    const saleNet = Math.max(0, Number((saleTotal - saleReturns).toFixed(2)));
+    const amountPaid = Math.min(saleNet, remainingPayments);
+    const balanceDue = Math.max(0, Number((saleNet - amountPaid).toFixed(2)));
+    remainingPayments = Math.max(0, Number((remainingPayments - amountPaid).toFixed(2)));
+    if (String(sale.id) === String(targetSale.id)) {
+      return { amountPaid, balanceDue, netTotal, returnedTotal: returned };
+    }
+  }
+  return { amountPaid: 0, balanceDue: netTotal, netTotal, returnedTotal: returned };
+}
+
 export function getDebtorBalances(sales = [], payments = []) {
   const grouped = new Map();
   for (const sale of sales) {
