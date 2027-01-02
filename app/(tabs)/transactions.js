@@ -9,6 +9,7 @@ import { buildReceiptHtml } from '../../utils/receipt';
 import { getLocalSales, recordSaleWithStock, recordSaleReturn } from '../../utils/sales';
 import { getLocalProducts } from '../../utils/inventory';
 import { getLocalCustomers } from '../../utils/customers';
+import { getLocalDebtPayments, getSaleSettlement } from '../../utils/debts';
 import { syncLocalSales } from '../../utils/cloud';
 import BarcodeScannerModal from '../../components/BarcodeScannerModal';
 
@@ -24,6 +25,7 @@ export default function TransactionsScreen() {
   const [sales, setSales] = useState([]);
   const [products, setProducts] = useState([]);
   const [customers, setCustomers] = useState([]);
+  const [debtPayments, setDebtPayments] = useState([]);
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
   const [cart, setCart] = useState([]);
   const [selectedId, setSelectedId] = useState('');
@@ -47,11 +49,12 @@ export default function TransactionsScreen() {
   const [transactionFilter, setTransactionFilter] = useState('All');
 
   const loadData = useCallback(async () => {
-    const [savedSales, savedProducts, savedCustomers, profile] = await Promise.all([getLocalSales(), getLocalProducts(), getLocalCustomers(), getBusinessProfile()]);
+    const [savedSales, savedProducts, savedCustomers, profile, savedDebtPayments] = await Promise.all([getLocalSales(), getLocalProducts(), getLocalCustomers(), getBusinessProfile(), getLocalDebtPayments()]);
     setBusinessProfile(profile);
     setSales(savedSales);
     setProducts(savedProducts);
     setCustomers(savedCustomers);
+    setDebtPayments(savedDebtPayments);
   }, []);
   useFocusEffect(useCallback(() => { loadData(); }, [loadData]));
 
@@ -156,7 +159,8 @@ export default function TransactionsScreen() {
   const handleReceipt = async (sale, action) => {
     setReceiptBusyId(String(sale.id));
     try {
-      const html = buildReceiptHtml(sale, businessProfile || {});
+      const settlement = getSaleSettlement(sale, sales, debtPayments);
+      const html = buildReceiptHtml({ ...sale, ...settlement }, businessProfile || {});
       if (action === 'print') await Print.printAsync({ html });
       else {
         const file = await Print.printToFileAsync({ html });
