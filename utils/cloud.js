@@ -450,6 +450,79 @@ async function persistLocalSalePatch(localId, patch) {
   return updated.find(item => item.id === localId);
 }
 
+async function syncSaleReturns(saleInput, cloudSaleId, workspace, productIds, client, user) {
+  let sale = (await getLocalSales()).find(item => String(item.id) === String(saleInput.id)) || saleInput;
+  if (sale.cloudBusinessId && sale.cloudBusinessId !== workspace.business.id) {
+    throw new Error('This sale return belongs to another cloud business. Switch to its original business before syncing.');
+  }
+  const itemIds = Array.isArray(sale.cloudItemIds) ? sale.cloudItemIds : [];
+  const returns = [...(sale.returns || [])];
+  for (let index = 0; index < returns.length; index += 1) {
+    let record = returns[index];
+    if (record.cloudSynced && record.cloudBusinessId === workspace.business.id) continue;
+    if (record.cloudBusinessId && record.cloudBusinessId !== workspace.business.id) {
+      throw new Error('A return is linked to another cloud business. Switch to that business before syncing.');
+    }
+    const lineIndex = Number(record.lineIndex);
+    const saleItemId = itemIds[lineIndex];
+    const productId = productIds.get(record.productId);
+    if (!saleItemId || !productId) {
+      throw new Error('A returned sale item is not linked to its cloud sale item and product. Sync the original sale and inventory first.');
+    }
+    let idempotencyKey = record.cloudIdempotencyKey;
+    if (!idempotencyKey) {
+      idempotencyKey = makeUuid();
+      returns[index] = { ...record, cloudIdempotencyKey: idempotencyKey };
+      sale = await persistLocalSalePatch(sale.id, { returns });
+      record = returns[index];
+    }
+    const branchId = await resolveRecordBranchId(client, sale, workspace);
+    const payload = {
+      business_id: workspace.business.id,
+      branch_id: branchId,
+      sale_id: cloudSaleId,
+      sale_item_id: saleItemId,
+      product_id: productId,
+      quantity: Number(record.quantity),
+      unit_price: Number(record.unitPrice),
+      refund_amount: Number(record.refundAmount),
+      reason: String(record.reason || '').slice(0, 240),
+      refund_method: record.refundMethod === 'credit_adjustment' ? 'credit_adjustment' :
+        (record.refundMethod === 'MoMo' || record.refundMethod === 'momo' ? 'momo' : 'cash'),
+      refund_status: record.refundStatus === 'debt_adjusted_locally' ? 'debt_adjusted_locally' : 'refund_due',
+      created_by: user.id,
+      idempotency_key: idempotencyKey,
+      occurred_at: record.createdAt || new Date().toISOString(),
+    };
+    let remote;
+    const { data, error } = await client.from('sale_returns').insert(payload).select('id').single();
+    if (error && error.code !== '23505') throw error;
+    if (error?.code === '23505') {
+      const { data: existing, error: verifyError } = await client.from('sale_returns')
+        .select('id,sale_id,sale_item_id,quantity,refund_amount')
+        .eq('business_id', workspace.business.id).eq('idempotency_key', idempotencyKey).maybeSingle();
+      if (verifyError) throw verifyError;
+      if (!existing || existing.sale_id !== cloudSaleId || existing.sale_item_id !== saleItemId ||
+          Math.abs(Number(existing.quantity) - Number(record.quantity)) > 0.001 ||
+          Math.abs(Number(existing.refund_amount) - Number(record.refundAmount)) > 0.01) {
+        throw new Error('A duplicate return key exists but does not match this return. The return was left pending for review.');
+      }
+      remote = existing;
+    } else {
+      remote = data;
+    }
+    returns[index] = {
+      ...record, cloudId: remote.id, cloudBusinessId: workspace.business.id,
+      cloudIdempotencyKey: idempotencyKey, cloudSynced: true,
+    };
+    sale = await persistLocalSalePatch(sale.id, { returns: [...returns] });
+  }
+  await persistLocalSalePatch(sale.id, {
+    returns: [...returns],
+    returnSyncStatus: returns.every(item => item.cloudSynced && item.cloudBusinessId === workspace.business.id) ? 'synced' : 'pending',
+  });
+}
+
 async function ensureCloudCustomer(client, businessId, localSale, localCustomers) {
   if (localSale.cloudCustomerId) {
     if (localSale.cloudCustomerBusinessId !== businessId) throw new Error('This credit sale is linked to a customer in another cloud business. Switch to its original business before syncing.');
@@ -525,7 +598,14 @@ export async function syncLocalSales() {
     if (original.cloudBusinessId && original.cloudBusinessId !== workspace.business.id) {
       throw new Error('Some saved sales are linked to a different cloud business. Switch to that business before syncing.');
     }
-    if (original.cloudSynced) { skippedCount += 1; continue; }
+    if (original.cloudSynced) {
+      if (Array.isArray(original.returns) && original.returns.length) {
+        if (!original.cloudSaleId) throw new Error('A returned sale is marked synced but has no cloud sale ID. Restore or reconcile this sale before syncing returns.');
+        await syncSaleReturns(original, original.cloudSaleId, workspace, productIds, client, user);
+      }
+      skippedCount += 1;
+      continue;
+    }
     if (!Array.isArray(original.items) || original.items.length === 0) {
       throw new Error('A saved sale has no item lines and cannot be uploaded.');
     }
@@ -672,6 +752,9 @@ export async function syncLocalSales() {
       }
     }
 
+    if (Array.isArray(sale.returns) && sale.returns.length) {
+      await syncSaleReturns(sale, cloudSaleId, workspace, productIds, client, user);
+    }
     await persistLocalSalePatch(sale.id, {
       cloudSaleId,
       cloudBusinessId: workspace.business.id,
@@ -1140,6 +1223,23 @@ async function fetchAllBusinessRows(client, table, businessId, orderColumn = 'cr
   return rows;
 }
 
+function mergeSaleReturnRecords(localReturns = [], cloudReturns = []) {
+  const merged = [...localReturns];
+  for (const incoming of cloudReturns) {
+    const index = merged.findIndex(item =>
+      (incoming.cloudId && item.cloudId === incoming.cloudId) ||
+      (incoming.cloudIdempotencyKey && item.cloudIdempotencyKey === incoming.cloudIdempotencyKey) ||
+      (incoming.id && item.id === incoming.id)
+    );
+    if (index >= 0) {
+      merged[index] = { ...merged[index], ...incoming, id: merged[index].id || incoming.id };
+    } else {
+      merged.push(incoming);
+    }
+  }
+  return merged;
+}
+
 function mergeCloudRecords(localRows, incomingRows) {
   const result = [...localRows];
   let added = 0;
@@ -1167,6 +1267,7 @@ function mergeCloudRecords(localRows, incomingRows) {
           cloudId: existing.cloudId || incoming.cloudId,
           cloudSaleId: existing.cloudSaleId || incoming.cloudSaleId,
           cloudBusinessId: incoming.cloudBusinessId,
+          ...(Array.isArray(incoming.returns) ? { returns: mergeSaleReturnRecords(existing.returns || [], incoming.returns) } : {}),
         };
         updated += 1;
         continue;
@@ -1176,7 +1277,8 @@ function mergeCloudRecords(localRows, incomingRows) {
         new Date(existing.updatedAt).getTime() > new Date(incoming.updatedAt).getTime();
       result[index] = {
         ...existing, ...incoming, id: existing.id,
-        ...(Array.isArray(existing.returns) && existing.returns.length ? { returns: existing.returns } : {}),
+        ...(Array.isArray(incoming.returns) || Array.isArray(existing.returns)
+          ? { returns: mergeSaleReturnRecords(existing.returns || [], incoming.returns || []) } : {}),
         ...(existing.email && !incoming.email ? { email: existing.email } : {}),
         ...(existing.address && !incoming.address ? { address: existing.address } : {}),
         ...(existing.quantityBefore && !incoming.quantityBefore ? { quantityBefore: existing.quantityBefore } : {}),
@@ -1213,7 +1315,7 @@ export async function restoreCloudWorkspace() {
   const businessId = workspace.business.id;
 
   // Fetch every dataset first. If any request fails, local storage is left untouched.
-  const [products, movements, customers, sales, expenses, suppliers, purchases, supplierPayments, saleItems, payments, stockBalances] = await Promise.all([
+  const [products, movements, customers, sales, expenses, suppliers, purchases, supplierPayments, saleItems, payments, stockBalances, saleReturns] = await Promise.all([
     fetchAllBusinessRows(client, 'products', businessId),
     fetchAllBusinessRows(client, 'stock_movements', businessId, 'occurred_at'),
     fetchAllBusinessRows(client, 'customers', businessId),
@@ -1225,6 +1327,7 @@ export async function restoreCloudWorkspace() {
     fetchAllBusinessRows(client, 'sale_items', businessId),
     fetchAllBusinessRows(client, 'payments', businessId, 'paid_at'),
     fetchAllBusinessRows(client, 'stock_balances', businessId),
+    fetchAllBusinessRows(client, 'sale_returns', businessId, 'occurred_at'),
   ]);
 
   const [localProducts, localCustomers, localSuppliers, localMovements, localSales] = await Promise.all([
@@ -1356,6 +1459,16 @@ export async function restoreCloudWorkspace() {
     group.push(payment);
     paymentsBySale.set(payment.sale_id, group);
   }
+  const returnsBySale = new Map();
+  const saleItemIndexById = new Map();
+  for (const [saleId, items] of itemsBySale) {
+    items.forEach((item, index) => saleItemIndexById.set(item.id, index));
+  }
+  for (const record of saleReturns) {
+    const group = returnsBySale.get(record.sale_id) || [];
+    group.push(record);
+    returnsBySale.set(record.sale_id, group);
+  }
   const creditSaleIds = new Set(sales.filter(row => Boolean(row.customer_id) || Number(row.balance_due || 0) > 0.001 || row.payment_status === 'partial' || row.payment_status === 'unpaid').map(row => row.id));
   const saleRows = sales.filter(row => row.status === 'completed').map(row => {
     const salePayments = paymentsBySale.get(row.id) || [];
@@ -1377,7 +1490,25 @@ export async function restoreCloudWorkspace() {
         lineTotal: Number(item.line_total ?? Number(item.quantity) * Number(item.unit_price)),
         costTotal: Number((Number(item.quantity) * Number(item.unit_cost)).toFixed(2)),
       })),
-      returns: [],
+      returns: (returnsBySale.get(row.id) || []).map(record => ({
+        id: 'cloud-return-' + record.id,
+        cloudId: record.id,
+        cloudBusinessId: businessId,
+        cloudIdempotencyKey: record.idempotency_key,
+        lineIndex: saleItemIndexById.get(record.sale_item_id) ?? 0,
+        productId: productIds.get(record.product_id) || null,
+        productName: products.find(item => item.id === record.product_id)?.name || 'Product',
+        quantity: Number(record.quantity),
+        unitPrice: Number(record.unit_price),
+        refundAmount: Number(record.refund_amount),
+        reason: record.reason || '',
+        createdAt: record.occurred_at || record.created_at,
+        refundMethod: record.refund_method === 'credit_adjustment' ? 'credit_adjustment' :
+          (record.refund_method === 'momo' ? 'MoMo' : 'Cash'),
+        refundStatus: record.refund_status,
+        cloudSynced: true,
+      })),
+      returnSyncStatus: 'synced',
     };
   });
   const saleMerge = await mergeStorageRows(SALES_KEY, saleRows);
@@ -1448,6 +1579,6 @@ export async function restoreCloudWorkspace() {
       debtorPayments: debtMerge.updated, stockMovements: movementMerge.updated,
     },
     totalCloudRecords: products.length + movements.length + customers.length + sales.length +
-      expenses.length + suppliers.length + purchases.length + supplierPayments.length + saleItems.length + payments.length,
+      expenses.length + suppliers.length + purchases.length + supplierPayments.length + saleItems.length + payments.length + saleReturns.length,
   };
 }
