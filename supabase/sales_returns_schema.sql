@@ -63,6 +63,9 @@ begin
 end
 $block$;
 
+-- Preserve the original local sale-item ordering when restoring returns.
+alter table public.sale_items add column if not exists line_index integer;
+
 create table if not exists public.sale_returns (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references public.businesses(id) on delete cascade,
