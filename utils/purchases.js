@@ -22,6 +22,7 @@ export async function recordLocalPurchase({ productId, quantity, unitCost, suppl
   const qty = Number(quantity);
   const cost = Number(unitCost);
   if (!Number.isFinite(qty) || qty <= 0) throw new Error('Purchase quantity must be greater than zero.');
+  if (Math.abs(qty * 1000 - Math.round(qty * 1000)) > 1e-8) throw new Error('Purchase quantities can have up to 3 decimal places.');
   if (!Number.isFinite(cost) || cost < 0) throw new Error('Enter a valid unit cost.');
 
   const [products, purchases, movements] = await Promise.all([
