@@ -482,6 +482,7 @@ async function syncSaleReturns(saleInput, cloudSaleId, workspace, productIds, cl
       branch_id: branchId,
       sale_id: cloudSaleId,
       sale_item_id: saleItemId,
+      line_index: lineIndex,
       product_id: productId,
       quantity: Number(record.quantity),
       unit_price: Number(record.unitPrice),
@@ -1460,10 +1461,6 @@ export async function restoreCloudWorkspace() {
     paymentsBySale.set(payment.sale_id, group);
   }
   const returnsBySale = new Map();
-  const saleItemIndexById = new Map();
-  for (const [saleId, items] of itemsBySale) {
-    items.forEach((item, index) => saleItemIndexById.set(item.id, index));
-  }
   for (const record of saleReturns) {
     const group = returnsBySale.get(record.sale_id) || [];
     group.push(record);
@@ -1495,7 +1492,7 @@ export async function restoreCloudWorkspace() {
         cloudId: record.id,
         cloudBusinessId: businessId,
         cloudIdempotencyKey: record.idempotency_key,
-        lineIndex: saleItemIndexById.get(record.sale_item_id) ?? 0,
+        lineIndex: Number(record.line_index),
         productId: productIds.get(record.product_id) || null,
         productName: products.find(item => item.id === record.product_id)?.name || 'Product',
         quantity: Number(record.quantity),
