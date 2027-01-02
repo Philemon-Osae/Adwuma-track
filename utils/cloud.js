@@ -1145,15 +1145,33 @@ function mergeCloudRecords(localRows, incomingRows) {
   let added = 0;
   let updated = 0;
   for (const incoming of incomingRows) {
-    const existing = result.find(item =>
-      item.cloudId === incoming.cloudId ||
-      item.id === incoming.id ||
-      item.cloudSaleId === incoming.cloudId ||
-      (incoming.cloudIdempotencyKey && item.cloudIdempotencyKey === incoming.cloudIdempotencyKey)
-    );
-    if (existing) {
-      const index = result.findIndex(item => item.id === existing.id);
-      // Keep the device's local ID and local-only fields while refreshing its cloud-backed values.
+    const index = result.findIndex(item => {
+      // Cloud UUIDs identify one remote row. Idempotency keys are only unique per business.
+      const sameBusiness = !item.cloudBusinessId || !incoming.cloudBusinessId ||
+        String(item.cloudBusinessId) === String(incoming.cloudBusinessId);
+      const sameCloudId = Boolean(incoming.cloudId && item.cloudId === incoming.cloudId && sameBusiness);
+      const sameCloudSaleId = Boolean(incoming.cloudSaleId && item.cloudSaleId === incoming.cloudSaleId && sameBusiness);
+      const sameIdempotencyKey = Boolean(
+        incoming.cloudIdempotencyKey && item.cloudIdempotencyKey === incoming.cloudIdempotencyKey &&
+        item.cloudBusinessId && incoming.cloudBusinessId &&
+        String(item.cloudBusinessId) === String(incoming.cloudBusinessId)
+      );
+      return sameCloudId || sameCloudSaleId || sameIdempotencyKey;
+    });
+    if (index >= 0) {
+      const existing = result[index];
+      // Never overwrite edits that have not yet been uploaded from this device.
+      if (existing.cloudSynced === false || existing.syncStatus === 'pending') {
+        result[index] = {
+          ...incoming, ...existing, id: existing.id,
+          cloudId: existing.cloudId || incoming.cloudId,
+          cloudSaleId: existing.cloudSaleId || incoming.cloudSaleId,
+          cloudBusinessId: incoming.cloudBusinessId,
+        };
+        updated += 1;
+        continue;
+      }
+      // Keep the device's local ID and local-only fields while refreshing cloud-backed values.
       const localProductIsNewer = existing.updatedAt && incoming.updatedAt &&
         new Date(existing.updatedAt).getTime() > new Date(incoming.updatedAt).getTime();
       result[index] = {
@@ -1296,7 +1314,7 @@ export async function restoreCloudWorkspace() {
 
   const expenseRows = expenses.map(row => ({
     id: 'cloud-expense-' + row.id, cloudId: row.id, cloudBusinessId: businessId,
-    description: row.description, category: row.category, amount: Number(row.amount),
+    description: row.description, category: row.category, amount: Number(row.amount), branchId: row.branch_id || null,
     paymentMethod: row.payment_method === 'momo' ? 'MoMo' : 'Cash',
     note: row.note || '', createdAt: row.occurred_at || row.created_at,
     cloudIdempotencyKey: row.idempotency_key, cloudSynced: true, syncStatus: 'synced',
@@ -1311,7 +1329,7 @@ export async function restoreCloudWorkspace() {
     quantity: Number(row.quantity), unit: row.unit, unitCost: Number(row.unit_cost),
     totalCost: Number(row.total_cost), amountPaid: Number(row.amount_paid),
     balanceDue: Number(row.balance_due), paymentStatus: row.payment_status,
-    note: row.note || '', createdAt: row.occurred_at || row.created_at,
+    note: row.note || '', branchId: row.branch_id || null, createdAt: row.occurred_at || row.created_at,
     cloudIdempotencyKey: row.idempotency_key, cloudSynced: true, syncStatus: 'synced',
   }));
   const purchaseMerge = await mergeStorageRows('@adwuma_track_purchases_v1', purchaseRows);
@@ -1321,7 +1339,7 @@ export async function restoreCloudWorkspace() {
     supplierId: supplierIds.get(row.supplier_id) || ('cloud-supplier-' + row.supplier_id),
     supplierName: suppliers.find(item => item.id === row.supplier_id)?.name || '',
     amount: Number(row.amount), method: row.payment_method === 'momo' ? 'MoMo' : 'Cash',
-    note: row.note || '', createdAt: row.paid_at,
+    note: row.note || '', branchId: row.branch_id || null, createdAt: row.paid_at,
     cloudIdempotencyKey: row.idempotency_key, cloudSynced: true, syncStatus: 'synced',
   }));
   const supplierPaymentMerge = await mergeStorageRows('@adwuma_track_supplier_payments_v1', supplierPaymentRows);
@@ -1345,7 +1363,7 @@ export async function restoreCloudWorkspace() {
     const method = isCredit ? 'Credit' : (salePayments.some(p => p.payment_method === 'momo') ? 'MoMo' : 'Cash');
     return {
       id: 'cloud-sale-' + row.id, cloudSaleId: row.id, cloudIdempotencyKey: row.idempotency_key,
-      cloudBusinessId: businessId, cloudSynced: true, syncStatus: 'synced',
+      cloudBusinessId: businessId, cloudSynced: true, syncStatus: 'synced', branchId: row.branch_id || null,
       amount: Number(row.total_amount), total: Number(row.total_amount),
       paymentMethod: method,
       customerId: customerIds.get(row.customer_id) || null,
@@ -1403,7 +1421,7 @@ export async function restoreCloudWorkspace() {
     );
     return {
       id: matchingLocalMovement?.id || ('cloud-movement-' + row.id), cloudId: row.id, cloudBusinessId: businessId,
-      productId: localProductId,
+      branchId: row.branch_id || null, productId: localProductId,
       productName: products.find(p => p.id === row.product_id)?.name || 'Product',
       type: row.movement_type, quantityDelta: positive ? quantity : -quantity,
       quantityBefore: 0, quantityAfter: 0, note: row.note || '',
