@@ -46,3 +46,61 @@ begin
   return new;
 end;
 $function$;
+
+
+-- Durable cloud records for item-level sales returns.
+-- Safe to re-run. Return stock movements remain in stock_movements as the inventory ledger.
+create table if not exists public.sale_returns (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  branch_id uuid not null references public.branches(id),
+  sale_id uuid not null references public.sales(id) on delete cascade,
+  sale_item_id uuid not null references public.sale_items(id) on delete restrict,
+  product_id uuid not null references public.products(id) on delete restrict,
+  quantity numeric(14,3) not null check (quantity > 0),
+  unit_price numeric(14,2) not null check (unit_price >= 0),
+  refund_amount numeric(14,2) not null check (refund_amount >= 0),
+  reason text not null default '' check (length(reason) <= 240),
+  refund_method text not null check (refund_method in ('cash', 'momo', 'credit_adjustment')),
+  refund_status text not null check (refund_status in ('refund_due', 'debt_adjusted_locally')),
+  created_by uuid not null references auth.users(id),
+  idempotency_key uuid not null,
+  occurred_at timestamptz not null default now(),
+  created_at timestamptz not null default now(),
+  constraint sale_returns_business_idempotency_key_unique unique (business_id, idempotency_key),
+  constraint sale_returns_branch_same_business_fk
+    foreign key (business_id, branch_id) references public.branches (business_id, id)
+);
+
+create index if not exists sale_returns_business_time_idx
+  on public.sale_returns (business_id, occurred_at desc);
+create index if not exists sale_returns_sale_idx
+  on public.sale_returns (business_id, sale_id, occurred_at);
+
+alter table public.sale_returns enable row level security;
+revoke all on public.sale_returns from anon, public;
+grant select, insert on public.sale_returns to authenticated;
+
+drop policy if exists "Members can read business sale returns" on public.sale_returns;
+create policy "Members can read business sale returns"
+  on public.sale_returns for select to authenticated
+  using (private.is_business_member(business_id));
+
+drop policy if exists "Members can record business sale returns" on public.sale_returns;
+create policy "Members can record business sale returns"
+  on public.sale_returns for insert to authenticated
+  with check (
+    private.is_business_member(business_id)
+    and created_by = (select auth.uid())
+    and exists (
+      select 1 from public.sales s
+      where s.id = sale_id and s.business_id = sale_returns.business_id
+    )
+    and exists (
+      select 1 from public.sale_items si
+      where si.id = sale_item_id
+        and si.sale_id = sale_returns.sale_id
+        and si.business_id = sale_returns.business_id
+        and si.product_id = sale_returns.product_id
+    )
+  );
