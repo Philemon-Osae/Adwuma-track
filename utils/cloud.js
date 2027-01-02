@@ -500,7 +500,7 @@ async function syncSaleReturns(saleInput, cloudSaleId, workspace, productIds, cl
     if (error && error.code !== '23505') throw error;
     if (error?.code === '23505') {
       const { data: existing, error: verifyError } = await client.from('sale_returns')
-        .select('id,sale_id,sale_item_id,quantity,refund_amount')
+        .select('id,sale_id,sale_item_id,line_index,quantity,refund_amount')
         .eq('business_id', workspace.business.id).eq('idempotency_key', idempotencyKey).maybeSingle();
       if (verifyError) throw verifyError;
       if (!existing || existing.sale_id !== cloudSaleId || existing.sale_item_id !== saleItemId ||
@@ -687,6 +687,7 @@ export async function syncLocalSales() {
           id: itemIds[i],
           business_id: workspace.business.id,
           sale_id: cloudSaleId,
+          line_index: i,
           product_id: productId,
           product_unit_id: null,
           quantity: Number(line.quantity),
@@ -1479,7 +1480,9 @@ export async function restoreCloudWorkspace() {
       customerId: customerIds.get(row.customer_id) || null,
       customerName: customers.find(item => item.id === row.customer_id)?.full_name || '',
       note: row.notes || '', createdAt: row.occurred_at || row.created_at,
-      items: (itemsBySale.get(row.id) || []).map(item => ({
+      items: [...(itemsBySale.get(row.id) || [])].sort((a, b) =>
+        Number(a.line_index ?? 0) - Number(b.line_index ?? 0)
+      ).map(item => ({
         productId: productIds.get(item.product_id) || null,
         productName: products.find(p => p.id === item.product_id)?.name || 'Product',
         unit: item.unit_name || 'piece', quantity: Number(item.quantity),
